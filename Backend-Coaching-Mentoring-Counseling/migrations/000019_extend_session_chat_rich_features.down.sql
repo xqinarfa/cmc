@@ -1,0 +1,17 @@
+DROP TABLE IF EXISTS session_chat_stars;
+DROP TABLE IF EXISTS session_chat_poll_votes;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS deleted_by_name;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS is_deleted;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS edited_at;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS pinned_by_name;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS pinned_at;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS is_pinned;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS poll_allow_multiple;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS poll_options;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS poll_question;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS attachment_size;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS attachment_mime;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS attachment_name;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS attachment_url;
+ALTER TABLE session_chat_messages DROP COLUMN IF EXISTS message_type;

@@ -7,12 +7,16 @@ interface DashboardCertModalProps {
   isOpen: boolean;
   onClose: () => void;
   onDownload: () => void;
+  userName?: string;
+  totalJp?: number;
 }
 
 export function DashboardCertModal({
   isOpen,
   onClose,
   onDownload,
+  userName,
+  totalJp = 0,
 }: DashboardCertModalProps) {
   return (
     <AnimatePresence>
@@ -67,10 +71,10 @@ export function DashboardCertModal({
               <div className="text-center py-2 flex flex-col gap-1">
                 <span className="text-[11px] text-slate-500 uppercase">Diberikan Kepada:</span>
                 <span className="font-extrabold text-slate-900 text-sm sm:text-base">
-                  ANDI PRATAMA, S.Si.T.
+                  {(userName || "Peserta CMC Kemenhub").toUpperCase()}
                 </span>
                 <span className="text-xs text-slate-600">
-                  Telah menyelesaikan 14 Jam Pelajaran Program Pengembangan Mandiri Siklus 2026
+                  Telah menyelesaikan {totalJp} Jam Pelajaran Program Pengembangan Mandiri Siklus 2026
                 </span>
               </div>
 

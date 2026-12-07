@@ -9,8 +9,11 @@ interface SesiCardProps {
   index: number;
   copiedTokenId?: string | null;
   sendingNotifId?: string | null;
+  canVerifyAsPractitioner?: boolean;
   onCopyToken?: (sessionId: string, token: string) => void;
   onResendNotif?: (sessionId: string, title: string) => void;
+  onAcceptSession?: (session: SessionItem) => void;
+  onDeclineSession?: (session: SessionItem) => void;
   onOpenFixModal?: (session: SessionItem) => void;
   onOpenCertModal?: (session: SessionItem) => void;
 }
@@ -20,12 +23,22 @@ export default function SesiCard({
   index,
   copiedTokenId,
   sendingNotifId,
+  canVerifyAsPractitioner = false,
   onCopyToken,
   onResendNotif,
+  onAcceptSession,
+  onDeclineSession,
   onOpenFixModal,
   onOpenCertModal,
 }: SesiCardProps) {
   const isMentoring = session.category === "Mentoring";
+  const isCounseling = session.category === "Counseling";
+  const isAwaitingPractitioner = session.rawStatus === "awaiting_practitioner";
+  const isPendingVerifikator = session.rawStatus === "pending";
+  const showPractitionerVerifyActions =
+    isAwaitingPractitioner &&
+    canVerifyAsPractitioner &&
+    Boolean(onAcceptSession || onDeclineSession);
 
   return (
     <motion.div
@@ -43,54 +56,16 @@ export default function SesiCard({
           <div className="flex items-center gap-2.5 flex-wrap">
             {/* Category Badge */}
             <div
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-[0.5px] ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm text-[11px] font-bold uppercase tracking-[0.5px] ${
                 isMentoring
                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                  : "bg-slate-100 text-[#0a2540] border border-slate-200"
+                  : isCounseling
+                    ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
+                    : "bg-slate-100 text-[#0a2540] border border-slate-200"
               }`}
             >
-              <span
-                className={`size-1.5 rounded-full ${
-                  isMentoring ? "bg-[#10b981]" : "bg-[#0a2540]"
-                }`}
-              />
               <span>{session.category}</span>
             </div>
-
-            {session.sessionFormat === "1-on-group" && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#eef4ff] text-[#1d2939] border border-blue-100">
-                👥 Kelompok ({session.pesertaCount || "Banyak"} Peserta)
-              </span>
-            )}
-
-            {/* Status Badges */}
-            {session.status === "menunggu_konfirmasi" && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#fef6e7] text-[#92400e] border border-amber-200/80">
-                <span className="size-1.5 rounded-full bg-[#92400e]" />
-                <span className="text-[11.5px] font-semibold">Menunggu konfirmasi</span>
-              </div>
-            )}
-
-            {session.status === "dikembalikan" && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#fef3f2] text-[#b42318] border border-red-200/80">
-                <span className="size-1.5 rounded-full bg-[#b42318]" />
-                <span className="text-[11.5px] font-semibold">Perlu Revisi</span>
-              </div>
-            )}
-
-            {session.status === "berlangsung" && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ecfdf3] text-[#067647] border border-emerald-200/80">
-                <span className="size-1.5 rounded-full bg-[#067647]" />
-                <span className="text-[11.5px] font-semibold">Berlangsung</span>
-              </div>
-            )}
-
-            {session.status === "selesai" && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#eef1f5] text-[#64748b]">
-                <span className="size-1.5 rounded-full bg-[#64748b]" />
-                <span className="text-[11.5px] font-semibold">Selesai</span>
-              </div>
-            )}
           </div>
 
           {/* Title: Clickable link */}
@@ -101,52 +76,19 @@ export default function SesiCard({
             {session.title}
           </Link>
 
-          {/* Meta Info */}
-          <div className="flex items-center gap-5 flex-wrap text-[12.5px] text-[#64748b] pt-0.5">
-            <div className="flex items-center gap-2">
-              <span className="size-6 rounded-full bg-slate-100 text-[#0a2540] font-bold text-[10px] flex items-center justify-center border border-slate-200">
-                {session.mentorInitials}
-              </span>
-              <span>{session.mentorOrCoachLabel}</span>
-              <span className="font-semibold text-[#334155]">{session.mentorOrCoachName}</span>
-            </div>
-
-            {session.section === "berlangsung" && session.targetJp && (
-              <div className="flex items-center gap-1.5">
-                <svg
-                  className="size-3.5 text-[#64748b]"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <span>Target:</span>
-                <span className="font-semibold text-[#334155]">{session.targetJp} JP</span>
+          {/* Meta Info: Pegawai (Peserta) & Pendamping + NIP */}
+          <div className="flex items-start gap-x-6 gap-y-2 flex-wrap text-[12.5px] text-[#64748b] pt-0.5">
+            <div className="flex flex-col leading-tight">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#334155]">
+                  {session.mentorOrCoachName}
+                </span>
               </div>
-            )}
-
-            <div className="flex items-center gap-1.5">
-              <svg
-                className="size-3.5 text-[#64748b]"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
-              <span>{session.timeLabel}</span>
-              <span className="font-medium text-[#334155]">{session.timeValue}</span>
+              {session.practitionerNip && (
+                <p className="text-[11.5px] text-[#64748b] font-mono mt-0.5">
+                  NIP: {session.practitionerNip}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -157,7 +99,9 @@ export default function SesiCard({
           {session.token && (
             <button
               type="button"
-              onClick={() => onCopyToken && onCopyToken(session.id, session.token!)}
+              onClick={() =>
+                onCopyToken && onCopyToken(session.id, session.token!)
+              }
               className="bg-[#f7f9fb] hover:bg-slate-100 border border-[#e2e6eb] border-dashed rounded-[6px] px-2.5 py-1 flex items-center gap-2 cursor-pointer transition-colors group/btn"
               title="Klik untuk menyalin token pairing"
             >
@@ -174,7 +118,11 @@ export default function SesiCard({
                     stroke="currentColor"
                     strokeWidth="3"
                   >
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M5 13l4 4L19 7"
+                    />
                   </svg>
                 ) : (
                   <svg
@@ -195,49 +143,8 @@ export default function SesiCard({
             </button>
           )}
 
-          {/* Progress Bar for Dikembalikan */}
-          {session.status === "dikembalikan" && (
-            <div className="flex items-center gap-2.5 w-full md:w-44">
-              <div className="flex-1 h-1.5 bg-[#eef1f5] rounded-full overflow-hidden">
-                <div className="h-full bg-[#10b981] rounded-full w-full" />
-              </div>
-              <span className="text-[12px] font-semibold text-[#334155] whitespace-nowrap">
-                6 / 6 JP
-              </span>
-            </div>
-          )}
-
-          {/* Progress Bar for Berlangsung */}
-          {session.status === "berlangsung" && (
-            <div className="flex flex-col gap-1 w-full md:w-48 items-start md:items-end">
-              <div className="flex items-center gap-2.5 w-full">
-                <div className="flex-1 h-1.5 bg-[#eef1f5] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#10b981] rounded-full w-1/2" />
-                </div>
-                <span className="text-[12px] font-semibold text-[#334155] whitespace-nowrap">
-                  3 / 6 JP
-                </span>
-              </div>
-              {session.progressNote && (
-                <span className="text-[11px] text-[#64748b]">{session.progressNote}</span>
-              )}
-            </div>
-          )}
-
-          {/* Progress Bar for Selesai */}
-          {session.status === "selesai" && (
-            <div className="flex items-center gap-2.5 w-full md:w-44">
-              <div className="flex-1 h-1.5 bg-[#eef1f5] rounded-full overflow-hidden">
-                <div className="h-full bg-[#10b981] rounded-full w-full" />
-              </div>
-              <span className="text-[12px] font-semibold text-[#334155] whitespace-nowrap">
-                {session.currentJp} / {session.targetJp} JP
-              </span>
-            </div>
-          )}
-
           {/* Action Buttons */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap justify-start md:justify-end">
             <Link
               href={`/sesi/detail/${session.id}`}
               className="h-[34px] px-3.5 rounded-[8px] bg-white border border-[#e2e6eb] hover:bg-[#f8fafc] text-[#334155] text-[12.5px] font-medium inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs no-underline"
@@ -245,38 +152,79 @@ export default function SesiCard({
               Detail
             </Link>
 
-            {/* Waiting Confirmation Resend Notif */}
-            {session.status === "menunggu_konfirmasi" && (
+            {/* Practitioner Direct Verify Actions (Terima / Tolak dengan Catatan) */}
+            {showPractitionerVerifyActions && onAcceptSession && (
               <button
                 type="button"
-                disabled={sendingNotifId === session.id}
-                onClick={() => onResendNotif && onResendNotif(session.id, session.title)}
-                className="h-[34px] px-3.5 rounded-[8px] bg-[#0a2540] hover:bg-[#13396b] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-70"
+                onClick={() => onAcceptSession(session)}
+                className="h-[34px] px-3.5 rounded-[8px] bg-[#067647] hover:bg-[#05603a] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
-                {sendingNotifId === session.id ? (
-                  <>
-                    <svg className="size-3 animate-spin text-white" viewBox="0 0 24 24" fill="none">
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
-                    </svg>
-                    <span>Mengirim...</span>
-                  </>
-                ) : (
-                  <span>Kirim Ulang Notifikasi</span>
-                )}
+                <svg
+                  className="size-3.5 text-white"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <span>Terima</span>
               </button>
             )}
+
+            {showPractitionerVerifyActions && onDeclineSession && (
+              <button
+                type="button"
+                onClick={() => onDeclineSession(session)}
+                className="h-[34px] px-3 rounded-[8px] bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[12.5px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>Tolak</span>
+              </button>
+            )}
+
+            {/* Waiting Confirmation Resend Notif (when viewer is not verifying as practitioner) */}
+            {session.status === "menunggu_konfirmasi" &&
+              !showPractitionerVerifyActions && (
+                <button
+                  type="button"
+                  disabled={sendingNotifId === session.id}
+                  onClick={() =>
+                    onResendNotif && onResendNotif(session.id, session.title)
+                  }
+                  className="h-[34px] px-3.5 rounded-[8px] bg-[#0a2540] hover:bg-[#13396b] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-70"
+                >
+                  {sendingNotifId === session.id ? (
+                    <>
+                      <svg
+                        className="size-3 animate-spin text-white"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        />
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                        />
+                      </svg>
+                      <span>Mengirim...</span>
+                    </>
+                  ) : (
+                    <span>Kirim Ulang Notifikasi</span>
+                  )}
+                </button>
+              )}
 
             {/* Dikembalikan: Perbaiki & Ajukan */}
             {session.status === "dikembalikan" && (
@@ -303,7 +251,11 @@ export default function SesiCard({
                   stroke="currentColor"
                   strokeWidth="2.5"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M14 5l7 7m0 0l-7 7m7-7H3"
+                  />
                 </svg>
               </Link>
             )}
@@ -335,37 +287,59 @@ export default function SesiCard({
         </div>
       </div>
 
-      {/* Bottom Alert Banner (if alertText exists) */}
-      {session.alertText && (
-        <div
-          className={`border-t px-5 sm:px-5.5 py-3 flex items-start gap-2.5 text-[12.5px] ${
-            session.alertType === "amber"
-              ? "bg-[#fef9ee] border-amber-100 text-[#92400e]"
-              : "bg-[#fef3f2] border-red-100 text-[#b42318]"
-          }`}
-        >
-          <svg
-            className="size-4 shrink-0 mt-0.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
+      {/* Status / Verification Note Strip */}
+      {session.alertText &&
+        (session.status === "menunggu_konfirmasi" ||
+          session.status === "dikembalikan" ||
+          session.status === "ditolak") && (
+          <div
+            className={`px-5 py-2.5 border-t text-[12px] leading-relaxed flex items-start gap-2 ${
+              session.alertType === "red" ||
+              session.status === "ditolak" ||
+              session.status === "dikembalikan"
+                ? "bg-[#fef3f2]/80 border-red-100 text-[#912018]"
+                : session.alertType === "blue" || isPendingVerifikator
+                  ? "bg-blue-50/75 border-blue-100 text-blue-900"
+                  : "bg-[#fef6e7]/80 border-amber-100 text-[#92400e]"
+            }`}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+            <span
+              className={`size-1.5 rounded-full mt-1.5 shrink-0 ${
+                session.alertType === "red" ||
+                session.status === "ditolak" ||
+                session.status === "dikembalikan"
+                  ? "bg-[#b42318]"
+                  : session.alertType === "blue" || isPendingVerifikator
+                    ? "bg-blue-600"
+                    : "bg-amber-500"
+              }`}
             />
-          </svg>
-          <p>
-            {session.alertAuthor && (
-              <strong className="font-semibold mr-1">{session.alertAuthor}</strong>
-            )}
-            <span>{session.alertText}</span>
+            <p className="min-w-0">
+              {session.alertAuthor && (
+                <strong className="font-semibold mr-1">
+                  {session.alertAuthor.endsWith(":")
+                    ? session.alertAuthor
+                    : `${session.alertAuthor}:`}
+                </strong>
+              )}
+              <span>{session.alertText}</span>
+            </p>
+          </div>
+        )}
+
+      {/* Accepted Note Strip when Session is Ongoing */}
+      {session.status === "berlangsung" && session.practitionerNote && (
+        <div className="px-5 py-2 border-t border-emerald-100 bg-emerald-50/60 text-[12px] text-emerald-900 flex items-start gap-2">
+          <span className="size-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+          <p className="min-w-0">
+            <strong className="font-semibold mr-1">
+              Catatan{" "}
+              {session.practitionerDecidedBy || session.mentorOrCoachName}:
+            </strong>
+            <span>&ldquo;{session.practitionerNote}&rdquo;</span>
           </p>
         </div>
       )}
     </motion.div>
   );
 }
-

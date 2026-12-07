@@ -1,11 +1,23 @@
-export type FilterTab = "semua" | "perlu_tindakan" | "berlangsung" | "selesai";
-export type CategoryFilter = "semua" | "Coaching" | "Mentoring";
+export type FilterTab =
+  | "semua"
+  | "menunggu_praktisi"
+  | "berlangsung"
+  | "menunggu_verifikator"
+  | "selesai"
+  | "ditolak"
+  | "perlu_tindakan";
+export type CategoryFilter = "semua" | "Coaching" | "Mentoring" | "Counseling";
 export type SortOrder = "terbaru" | "terlama";
 
 export interface SessionItem {
   id: string;
-  category: "Coaching" | "Mentoring";
-  status: "menunggu_konfirmasi" | "dikembalikan" | "berlangsung" | "selesai";
+  category: "Coaching" | "Mentoring" | "Counseling";
+  status:
+    | "menunggu_konfirmasi"
+    | "dikembalikan"
+    | "ditolak"
+    | "berlangsung"
+    | "selesai";
   statusLabel: string;
   title: string;
   mentorOrCoachLabel: string;
@@ -16,13 +28,21 @@ export interface SessionItem {
   token?: string;
   currentJp?: number;
   targetJp?: number;
-  alertType?: "amber" | "red";
+  alertType?: "amber" | "red" | "blue";
   alertText?: string;
   alertAuthor?: string;
   section: "perlu_tindakan" | "berlangsung" | "selesai";
   progressNote?: string;
   sessionFormat?: "1-on-1" | "1-on-group";
   pesertaCount?: number;
+  pesertaName?: string;
+  pesertaNip?: string;
+  rawStatus?: string;
+  practitionerId?: string;
+  practitionerNip?: string;
+  practitionerDecision?: string;
+  practitionerNote?: string;
+  practitionerDecidedBy?: string;
 }
 
 export const SESSIONS_DATA: SessionItem[] = [

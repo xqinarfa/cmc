@@ -3,6 +3,8 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,7 +95,125 @@ func (u *userUsecase) GetProfile(ctx context.Context, userID uuid.UUID) (*userdo
 		_ = u.hydrateUserFromSIK(ctx, user)
 	}
 
+	resp := user.ToResponse()
+	if user.NIP != "" {
+		if certs, certErr := u.userRepo.ListCertificatesByNIP(ctx, user.NIP); certErr == nil {
+			resp.Certificates = certs
+		}
+	}
+
+	return resp, nil
+}
+
+func (u *userUsecase) UpdateProfile(ctx context.Context, userID uuid.UUID, input userdomain.UpdateProfileInput) (*userdomain.UserResponse, error) {
+	user, err := u.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if input.FullName != nil {
+		cleanName := strings.TrimSpace(*input.FullName)
+		if cleanName == "" {
+			return nil, fmt.Errorf("nama lengkap wajib diisi")
+		}
+		user.FullName = cleanName
+	}
+
+	if input.Email != nil {
+		cleanEmail := strings.TrimSpace(strings.ToLower(*input.Email))
+		if cleanEmail == "" || !strings.Contains(cleanEmail, "@") {
+			return nil, fmt.Errorf("alamat email tidak valid")
+		}
+		if !strings.EqualFold(cleanEmail, user.Email) {
+			if existing, findErr := u.userRepo.FindByEmail(ctx, cleanEmail); findErr == nil && existing != nil && existing.ID != user.ID {
+				return nil, fmt.Errorf("email sudah digunakan oleh akun lain")
+			}
+			user.Email = cleanEmail
+		}
+	}
+
+	if input.Phone != nil {
+		user.Phone = strings.TrimSpace(*input.Phone)
+	}
+	if input.AvatarURL != nil {
+		user.AvatarURL = strings.TrimSpace(*input.AvatarURL)
+	}
+	if input.GelarDepan != nil {
+		user.GelarDepan = strings.TrimSpace(*input.GelarDepan)
+	}
+	if input.GelarBelakang != nil {
+		user.GelarBelakang = strings.TrimSpace(*input.GelarBelakang)
+	}
+	if input.TempatLahir != nil {
+		user.TempatLahir = strings.TrimSpace(*input.TempatLahir)
+	}
+	if input.TanggalLahir != nil {
+		user.TanggalLahir = strings.TrimSpace(*input.TanggalLahir)
+	}
+	if input.JenisKelamin != nil {
+		user.JenisKelamin = strings.TrimSpace(*input.JenisKelamin)
+	}
+	if input.Agama != nil {
+		user.Agama = strings.TrimSpace(*input.Agama)
+	}
+	if input.Jabatan != nil {
+		user.Jabatan = strings.TrimSpace(*input.Jabatan)
+	}
+	if input.JenisJabatan != nil {
+		user.JenisJabatan = strings.TrimSpace(*input.JenisJabatan)
+	}
+	if input.PangkatGolongan != nil {
+		user.PangkatGolongan = strings.TrimSpace(*input.PangkatGolongan)
+	}
+	if input.UnitKerja != nil {
+		user.UnitKerja = strings.TrimSpace(*input.UnitKerja)
+	}
+	if input.SubUnitKerja != nil {
+		user.SubUnitKerja = strings.TrimSpace(*input.SubUnitKerja)
+	}
+	if input.SatuanKerja != nil {
+		user.SatuanKerja = strings.TrimSpace(*input.SatuanKerja)
+	}
+	if input.Eselon != nil {
+		user.Eselon = strings.TrimSpace(*input.Eselon)
+	}
+	if input.PendidikanTerakhir != nil {
+		user.PendidikanTerakhir = strings.TrimSpace(*input.PendidikanTerakhir)
+	}
+
+	if err := u.userRepo.Update(ctx, user); err != nil {
+		return nil, err
+	}
+
 	return user.ToResponse(), nil
+}
+
+func (u *userUsecase) UpdatePractitionerAvailability(ctx context.Context, userID uuid.UUID, available bool) (*userdomain.UserResponse, error) {
+	user, err := u.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !user.HasPractitionerRole() {
+		return nil, fmt.Errorf("akun Anda belum ditetapkan sebagai Coach, Mentor, atau Consultant")
+	}
+
+	user.IsPractitionerAvailable = available
+	if err := u.userRepo.Update(ctx, user); err != nil {
+		return nil, err
+	}
+
+	resp := user.ToResponse()
+	if user.NIP != "" {
+		if certs, certErr := u.userRepo.ListCertificatesByNIP(ctx, user.NIP); certErr == nil {
+			resp.Certificates = certs
+		}
+	}
+	return resp, nil
+}
+
+func (u *userUsecase) ListAvailablePractitioners(ctx context.Context, roleType string, search string, unitKerja string, limit int) ([]userdomain.AvailablePractitioner, error) {
+	return u.userRepo.ListAvailablePractitioners(ctx, roleType, search, unitKerja, limit)
 }
 
 func (u *userUsecase) ListPractitioners(ctx context.Context, role userdomain.Role) ([]userdomain.UserResponse, error) {

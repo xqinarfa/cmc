@@ -57,6 +57,51 @@ func Auth(jwtService authdomain.JWTService, blacklistRepo authdomain.TokenBlackl
 	}
 }
 
+// AuthOrQueryToken validates a JWT from Authorization: Bearer header OR ?token= query param
+// (used for browser WebSocket handshakes that cannot attach custom Authorization headers).
+func AuthOrQueryToken(jwtService authdomain.JWTService, blacklistRepo authdomain.TokenBlacklistRepository) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var tokenString string
+		authHeader := c.GetHeader("Authorization")
+		if authHeader != "" {
+			parts := strings.SplitN(authHeader, " ", 2)
+			if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+				tokenString = strings.TrimSpace(parts[1])
+			}
+		}
+		if tokenString == "" {
+			tokenString = strings.TrimSpace(c.Query("token"))
+		}
+		if tokenString == "" {
+			response.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authorization token is required", nil)
+			c.Abort()
+			return
+		}
+
+		claims, err := jwtService.ValidateToken(tokenString)
+		if err != nil {
+			response.HandleDomainError(c, err)
+			c.Abort()
+			return
+		}
+
+		if blacklistRepo != nil && claims.ID != "" {
+			isBlacklisted, err := blacklistRepo.IsTokenBlacklisted(c.Request.Context(), claims.ID)
+			if err == nil && isBlacklisted {
+				response.Error(c, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked or logged out", nil)
+				c.Abort()
+				return
+			}
+		}
+
+		c.Set(ContextKeyClaims, claims)
+		c.Set(ContextKeyUserID, claims.UserID)
+		c.Set(ContextKeyRole, claims.Role)
+
+		c.Next()
+	}
+}
+
 // OptionalAuth parses JWT if provided, but does not abort if missing or invalid.
 func OptionalAuth(jwtService authdomain.JWTService, blacklistRepo authdomain.TokenBlacklistRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {

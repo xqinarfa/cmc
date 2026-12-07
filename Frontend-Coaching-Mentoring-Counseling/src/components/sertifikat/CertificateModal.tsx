@@ -41,15 +41,12 @@ export default function CertificateModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.98, y: 8 }}
         transition={{ duration: 0.2, ease: "easeOut" }}
-        className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden my-auto max-h-[92vh]"
+        className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden my-auto max-h-[94vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Bar with Tab Switcher */}
         <div className="px-5 sm:px-6 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="size-8 rounded-lg bg-[#0a2244] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-              CMC
-            </div>
             <div>
               <h3
                 id="cert-preview-title"

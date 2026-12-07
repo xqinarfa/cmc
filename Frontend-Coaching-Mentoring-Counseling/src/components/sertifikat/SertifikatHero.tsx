@@ -91,55 +91,6 @@ export default function SertifikatHero({
               kompetensi SIASN BKN.
             </p>
           </div>
-
-          {/* Right Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {/* Button: Cek Validitas Eksternal */}
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              onClick={onOpenVerifier}
-              className="h-[40px] px-4 rounded-[9px] bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[13px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer backdrop-blur-md shadow-xs"
-            >
-              <svg
-                className="size-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                />
-              </svg>
-              <span>Verifikasi Sertifikat</span>
-            </motion.button>
-
-            {/* Button: Unduh Seluruh Dokumen */}
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              onClick={onOpenExport}
-              className="h-[40px] px-4.5 rounded-[9px] bg-white text-[#0a2540] hover:bg-slate-50 border border-white/30 text-[13px] font-bold inline-flex items-center gap-2 transition-colors hover:shadow-md cursor-pointer shadow-sm group"
-            >
-              <svg
-                className="size-4 text-[#0a2540]"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                />
-              </svg>
-              <span>Unduh Berkas Portofolio</span>
-            </motion.button>
-          </div>
         </div>
       </div>
     </section>

@@ -32,6 +32,7 @@ function CatatPertemuanContent() {
   const paramSessionId = searchParams.get("sessionId");
   const paramPertemuan = searchParams.get("pertemuan");
   const paramMeetingId = searchParams.get("meetingId");
+  const paramTargetNip = searchParams.get("targetNip");
 
   // Track if we are editing an existing meeting or creating a new one
   const [targetMeetingId, setTargetMeetingId] = useState<string | null>(
@@ -52,6 +53,7 @@ function CatatPertemuanContent() {
     target_jp?: number;
   } | null>(null);
   const [isParticipant, setIsParticipant] = useState<boolean>(true);
+  const [isPractitionerUser, setIsPractitionerUser] = useState<boolean>(false);
 
   // Logged in user from localStorage & API
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(null);
@@ -68,6 +70,8 @@ function CatatPertemuanContent() {
 
   // Session state
   const [session, setSession] = useState<ApiSession | null>(null);
+  const isAdmin =
+    currentUser?.role === "admin" || currentUser?.role === "super_admin";
   const isSessionCompleted =
     session?.status === "completed" || session?.status === "selesai";
   const [loadingSession, setLoadingSession] = useState(true);
@@ -167,11 +171,23 @@ function CatatPertemuanContent() {
             }
           } catch {}
 
-          // 2. Determine current participant strictly tied to the logged-in user
+          // 2. Determine current participant strictly tied to the logged-in user (or target participant when Admin edits)
           const pesertas = activeSession.peserta_list || [];
           const curNip = (activeUser?.nip || "").trim().toLowerCase();
           const curId = activeUser?.id || "";
           const curEmail = (activeUser?.email || "").trim().toLowerCase();
+          const activeIsAdmin =
+            activeUser?.role === "admin" || activeUser?.role === "super_admin";
+          const pracNipLower = (activeSession.practitioner?.nip || "")
+            .trim()
+            .toLowerCase();
+          const activeIsPractitioner = Boolean(
+            (curId &&
+              activeSession.practitioner_id &&
+              curId === activeSession.practitioner_id) ||
+            (curNip && pracNipLower && curNip === pracNipLower),
+          );
+          setIsPractitionerUser(activeIsPractitioner);
 
           let resolvedParticipant: {
             id?: string;
@@ -188,7 +204,11 @@ function CatatPertemuanContent() {
             if (curNip && p.nip && p.nip.trim().toLowerCase() === curNip)
               return true;
             if (curId && p.user_id && p.user_id === curId) return true;
-            if (curEmail && p.email && p.email.trim().toLowerCase() === curEmail)
+            if (
+              curEmail &&
+              p.email &&
+              p.email.trim().toLowerCase() === curEmail
+            )
               return true;
             return false;
           });
@@ -196,37 +216,76 @@ function CatatPertemuanContent() {
           if (matchedPeserta) {
             resolvedParticipant = {
               id: matchedPeserta.id,
-              nip: matchedPeserta.nip.trim(),
-              nama: matchedPeserta.nama,
-              role_in_session: matchedPeserta.role_in_session || "anggota",
-              jabatan: matchedPeserta.jabatan,
-              unit_kerja: matchedPeserta.unit_kerja,
+              nip: (matchedPeserta.nip || activeUser?.nip || "").trim(),
+              nama:
+                matchedPeserta.nama || activeUser?.full_name || "Peserta Sesi",
+              role_in_session: matchedPeserta.role_in_session || "utama",
+              jabatan: matchedPeserta.jabatan || activeUser?.jabatan,
+              unit_kerja: matchedPeserta.unit_kerja || activeUser?.unit_kerja,
               current_jp: matchedPeserta.current_jp,
               target_jp: matchedPeserta.target_jp,
             };
-          } else if (
-            activeSession.client &&
-            ((curNip &&
-              activeSession.client.nip &&
-              activeSession.client.nip.trim().toLowerCase() === curNip) ||
+          } else if (pesertas.length === 0 && activeSession.client) {
+            const clientNipLower = (activeSession.client.nip || "")
+              .trim()
+              .toLowerCase();
+            const isClientMatch = Boolean(
               (curId &&
                 activeSession.client_id &&
-                activeSession.client_id === curId) ||
-              pesertas.length === 0)
-          ) {
-            resolvedParticipant = {
-              id: activeSession.client_id || curId,
-              nip: activeSession.client.nip || curNip,
-              nama:
-                activeSession.client.full_name ||
-                activeUser?.full_name ||
-                "Peserta Utama",
-              role_in_session: "utama",
-              jabatan: activeSession.client.jabatan,
-              unit_kerja: activeSession.client.unit_kerja,
-              current_jp: activeSession.current_jp,
-              target_jp: activeSession.target_jp,
-            };
+                curId === activeSession.client_id) ||
+              (curNip && clientNipLower && curNip === clientNipLower),
+            );
+            if (isClientMatch) {
+              resolvedParticipant = {
+                id: activeSession.client_id,
+                nip: activeSession.client.nip || activeUser?.nip || "",
+                nama:
+                  activeSession.client.full_name ||
+                  activeUser?.full_name ||
+                  "Peserta Utama",
+                role_in_session: "utama",
+                jabatan: activeSession.client.jabatan || activeUser?.jabatan,
+                unit_kerja:
+                  activeSession.client.unit_kerja || activeUser?.unit_kerja,
+                current_jp: activeSession.current_jp,
+                target_jp: activeSession.target_jp,
+              };
+            }
+          }
+
+          if (!resolvedParticipant && activeIsAdmin) {
+            const targetNipLower = (paramTargetNip || "").trim().toLowerCase();
+            const picked =
+              (targetNipLower
+                ? pesertas.find(
+                    (p) =>
+                      p.nip && p.nip.trim().toLowerCase() === targetNipLower,
+                  )
+                : undefined) || pesertas[0];
+
+            if (picked) {
+              resolvedParticipant = {
+                id: picked.id,
+                nip: picked.nip.trim(),
+                nama: picked.nama,
+                role_in_session: picked.role_in_session || "utama",
+                jabatan: picked.jabatan,
+                unit_kerja: picked.unit_kerja,
+                current_jp: picked.current_jp,
+                target_jp: picked.target_jp,
+              };
+            } else if (activeSession.client) {
+              resolvedParticipant = {
+                id: activeSession.client_id,
+                nip: activeSession.client.nip || "",
+                nama: activeSession.client.full_name || "Peserta Utama",
+                role_in_session: "utama",
+                jabatan: activeSession.client.jabatan,
+                unit_kerja: activeSession.client.unit_kerja,
+                current_jp: activeSession.current_jp,
+                target_jp: activeSession.target_jp,
+              };
+            }
           }
 
           if (resolvedParticipant) {
@@ -401,9 +460,9 @@ function CatatPertemuanContent() {
   };
 
   const handleNextStep = async () => {
-    if (!isParticipant || !currentParticipant) {
+    if ((!isPractitionerUser && !isAdmin) || !currentParticipant) {
       showToast(
-        "Akses Ditolak: Anda bukan peserta dalam sesi ini dan tidak dapat membuat catatan pertemuan.",
+        `Akses Ditolak: Form pertemuan diisi oleh ${practitionerRole} pada sesi ini (atau Admin).`,
       );
       return;
     }
@@ -460,25 +519,43 @@ function CatatPertemuanContent() {
       return;
     }
 
-    if (!isParticipant || !currentParticipant) {
+    if ((!isPractitionerUser && !isAdmin) || !currentParticipant) {
       showToast(
-        "Akses Ditolak: Anda bukan peserta dalam sesi ini. Catatan pertemuan hanya dapat dibuat secara mandiri oleh peserta yang bersangkutan.",
+        `Akses Ditolak: Form catatan pertemuan diisi oleh ${practitionerRole} pada sesi ini (atau Admin).`,
       );
       return;
     }
 
     const isSessionCompleted =
       session?.status === "completed" || session?.status === "selesai";
-    if (isSessionCompleted) {
+    if (!isAdmin && isSessionCompleted) {
       showToast(
-        "Sesi ini sudah ditandai selesai sehingga tidak dapat menambah atau mengubah pertemuan baru.",
+        "Sesi ini sudah selesai dan disetujui sehingga tidak dapat menambah atau mengubah pertemuan baru.",
       );
       return;
     }
 
-    if (session && session.status !== "confirmed") {
+    if (
+      !isAdmin &&
+      session &&
+      session.status !== "confirmed" &&
+      session.status !== "rejected"
+    ) {
       showToast(
-        "Pertemuan baru dapat dicatat setelah sesi diverifikasi dan disetujui oleh Atasan Langsung / Pejabat Penilai.",
+        "Sesi sudah ditandai selesai dan sedang menunggu persetujuan Verifikator sehingga catatan sementara dikunci.",
+      );
+      return;
+    }
+
+    // Pastikan pertemuan sudah dibuat oleh Admin, Coach/Mentor/Consultant, atau Moderator sesi
+    const existingPertemuanForSave = session?.pertemuan_list?.find(
+      (p) =>
+        (targetMeetingId && p.id === targetMeetingId) ||
+        p.meeting_number === pertemuanKe,
+    );
+    if (!existingPertemuanForSave) {
+      showToast(
+        "Pertemuan belum dibuat. Silakan tunggu Admin, Coach / Mentor / Consultant, atau Moderator sesi menambahkan pertemuan terlebih dahulu.",
       );
       return;
     }
@@ -608,6 +685,53 @@ function CatatPertemuanContent() {
       .join("");
   }
 
+  const handleAdminSelectParticipant = (nip: string) => {
+    if ((!isAdmin && !isPractitionerUser) || !session) return;
+    const found = (session.peserta_list || []).find(
+      (p) => p.nip && p.nip.trim().toLowerCase() === nip.trim().toLowerCase(),
+    );
+    if (!found) return;
+    setCurrentParticipant({
+      id: found.id,
+      nip: found.nip.trim(),
+      nama: found.nama,
+      role_in_session: found.role_in_session || "anggota",
+      jabatan: found.jabatan,
+      unit_kerja: found.unit_kerja,
+      current_jp: found.current_jp,
+      target_jp: found.target_jp,
+    });
+    setSelectedParticipantNip(found.nip.trim());
+
+    const pertemuanObj = session.pertemuan_list?.find(
+      (p) =>
+        (targetMeetingId && p.id === targetMeetingId) ||
+        p.meeting_number === pertemuanKe,
+    );
+    const note = pertemuanObj?.catatan_list?.find(
+      (c) =>
+        c.nip && c.nip.trim().toLowerCase() === found.nip.trim().toLowerCase(),
+    );
+    if (note) {
+      if (note.tujuan) setTujuan(note.tujuan);
+      setIdentifikasiKebutuhan(note.identifikasi_kebutuhan || "");
+      setAreaPengembangan(note.area_pengembangan || "");
+      setPembahasan(note.pembahasan || "");
+      setKesepakatanSolusi(note.kesepakatan_solusi || "");
+      setUmpanBalikCoach(note.umpan_balik || "");
+      setRencanaTindakLanjut(note.rencana_tindak_lanjut || "");
+      setTargetWaktu(note.target_waktu || "");
+    } else {
+      setIdentifikasiKebutuhan("");
+      setAreaPengembangan("");
+      setPembahasan("");
+      setKesepakatanSolusi("");
+      setUmpanBalikCoach("");
+      setRencanaTindakLanjut("");
+      setTargetWaktu("");
+    }
+  };
+
   const targetPeserta = currentParticipant;
 
   const currentPertemuanObj = session?.pertemuan_list?.find(
@@ -621,8 +745,7 @@ function CatatPertemuanContent() {
       (c) =>
         c.nip &&
         targetPeserta?.nip &&
-        c.nip.trim().toLowerCase() ===
-          targetPeserta.nip.trim().toLowerCase(),
+        c.nip.trim().toLowerCase() === targetPeserta.nip.trim().toLowerCase(),
     ),
   );
 
@@ -640,9 +763,9 @@ function CatatPertemuanContent() {
 
       {/* 3. Main Two-Column Layout */}
       <main className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 -mt-10 relative z-20 pb-16 flex-1 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
+        <div className="grid gap-4 items-start">
           {/* Left Column: Form Card */}
-          <div className="flex flex-col gap-3 min-w-0">
+          <div className="flex flex-col gap-8 min-w-0">
             {/* Banner 1: Access Restricted if Logged In User is NOT a participant */}
             {!isParticipant && !loadingSession && (
               <div className="bg-amber-50 border border-amber-300 rounded-[10px] p-4 flex flex-col gap-3 text-amber-950 shadow-xs">
@@ -664,13 +787,19 @@ function CatatPertemuanContent() {
                   </div>
                   <div className="flex flex-col gap-1 flex-1">
                     <h4 className="font-bold text-sm text-amber-950">
-                      Akses Pembuatan Catatan Dibatasi
+                      Form Pertemuan Khusus Peserta Sesi
                     </h4>
                     <p className="text-xs text-amber-900 leading-relaxed">
-                      Sesuai ketentuan, <strong>setiap peserta tidak dapat membuat catatan untuk peserta lain</strong>. Catatan pertemuan hanya bisa dilakukan secara mandiri oleh peserta yang bersangkutan.
+                      <strong>
+                        Form catatan pertemuan (+2 JP) hanya dapat diisi oleh
+                        peserta terdaftar pada sesi ini
+                      </strong>{" "}
+                      (bukan {practitionerRole} maupun Verifikator).
                     </p>
                     <p className="text-[11.5px] text-amber-800">
-                      Anda saat ini masuk sebagai <strong>{currentUser?.full_name || "Pengguna"}</strong> (NIP: {currentUser?.nip || "-"}), yang bukan merupakan peserta terdaftar dalam sesi ini.
+                      Anda saat ini masuk sebagai{" "}
+                      <strong>{currentUser?.full_name || "Pengguna"}</strong>{" "}
+                      (NIP: {currentUser?.nip || "-"}).
                     </p>
                   </div>
                 </div>
@@ -700,247 +829,61 @@ function CatatPertemuanContent() {
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
-                          Pelapor Catatan Pertemuan #{pertemuanKe}
+                          Form Pertemuan #{pertemuanKe}
                         </span>
-                        <span className="px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#eef4ff] text-[#0a2540] border border-blue-100">
-                          {targetPeserta?.role_in_session === "utama"
-                            ? "Peserta Utama"
-                            : "Anggota Kelompok"}
-                        </span>
-                        {hasExistingNoteForTarget ? (
-                          <span className="px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                            <span className="size-1.5 rounded-full bg-emerald-600" />
-                            Catatan Sudah Tersimpan (+2 JP)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
-                            <span className="size-1.5 rounded-full bg-amber-500" />
-                            Belum Diisi (+2 JP)
-                          </span>
-                        )}
                       </div>
                       <span className="text-sm font-bold text-[#0f172a] truncate">
                         {targetPeserta?.nama}
                       </span>
                       <span className="text-xs text-[#64748b]">
                         {targetPeserta?.nip ? `NIP. ${targetPeserta.nip}` : ""}
-                        {targetPeserta?.jabatan
-                          ? ` — ${targetPeserta.jabatan}`
-                          : ""}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600">
-                    <svg
-                      className="size-3.5 text-slate-500"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                      />
-                    </svg>
-                    <span className="font-semibold text-slate-700">Terkunci ke Akun Anda</span>
-                  </div>
-                </div>
-
-                {/* Mandat Regulasi & Kebijakan CMC */}
-                <div className="pt-2 border-t border-slate-100 flex items-center gap-2 text-[11.5px] text-[#475569]">
-                  <svg
-                    className="size-3.5 text-blue-600 shrink-0"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  <span>
-                    <strong>Catatan Mandiri:</strong> Setiap peserta hanya dapat membuat catatan untuk dirinya sendiri. Catatan tidak dapat dibuatkan atau diwakilkan oleh peserta lain.
-                  </span>
-                </div>
-
-                {/* Ringkasan Status Anggota Kelompok (Read-Only) */}
-                {session?.peserta_list && session.peserta_list.length > 1 && (
-                  <div className="pt-2 border-t border-slate-100 flex flex-col gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                      Status Pengisian Peserta Kelompok ({currentPertemuanObj?.catatan_list?.length || 0}/{session.peserta_list.length}):
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {session.peserta_list.map((p) => {
-                        const isMe =
-                          targetPeserta?.nip &&
-                          p.nip.trim().toLowerCase() ===
-                            targetPeserta.nip.trim().toLowerCase();
-                        const hasNote =
-                          currentPertemuanObj?.catatan_list?.some(
-                            (c) =>
-                              c.nip.trim().toLowerCase() ===
-                              p.nip.trim().toLowerCase(),
-                          );
-                        return (
-                          <span
-                            key={p.nip}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border ${
-                              isMe
-                                ? "bg-blue-50 border-blue-300 text-blue-900 font-bold ring-1 ring-blue-300"
-                                : hasNote
-                                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                                  : "bg-slate-50 border-slate-200 text-slate-600"
-                            }`}
+                  {isAdmin ? (
+                    <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                      {session?.peserta_list &&
+                        session.peserta_list.length > 1 && (
+                          <select
+                            aria-label="Pilih peserta untuk catatan pertemuan"
+                            value={selectedParticipantNip}
+                            onChange={(e) =>
+                              handleAdminSelectParticipant(e.target.value)
+                            }
+                            className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 font-medium focus:outline-none focus:border-[#0a2540]"
                           >
-                            {hasNote ? (
-                              <svg
-                                className="size-3 text-emerald-600 shrink-0"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth="3"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M5 13l4 4L19 7"
-                                />
-                              </svg>
-                            ) : (
-                              <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
-                            )}
-                            <span>{p.nama.split(" ")[0]}</span>
-                            {isMe && (
-                              <span className="text-[10px] text-blue-700 font-bold">
-                                (Anda)
-                              </span>
-                            )}
-                            <span className="text-[10px] opacity-75">
-                              {hasNote ? "Sudah" : "Belum"}
-                            </span>
-                          </span>
-                        );
-                      })}
+                            {session.peserta_list.map((p) => (
+                              <option key={p.id || p.nip} value={p.nip}>
+                                {p.nama} ({p.nip})
+                              </option>
+                            ))}
+                          </select>
+                        )}
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Note Status Notice */}
-            {hasExistingNoteForTarget && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-[8px] p-3 flex items-center gap-2.5 text-xs text-emerald-800">
-                <svg
-                  className="size-4 text-emerald-600 shrink-0"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-                <span>
-                  Memuat catatan pelaksanaan milik{" "}
-                  <strong>{targetPeserta?.nama}</strong> yang telah disimpan.
-                  Anda dapat memperbarui isian formulir di bawah.
-                </span>
-              </div>
-            )}
-
-            {/* Rule Banner: 1 pertemuan = 2 JP. Maks. 2 pertemuan per bulan per jenis kegiatan */}
-
-            {session && isSessionCompleted && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-[8px] p-3.5 flex items-start gap-2.5 text-xs text-emerald-900">
-                <svg
-                  className="size-4.5 text-emerald-600 shrink-0 mt-0.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-bold text-emerald-950">
-                    Sesi Telah Ditandai Selesai
-                  </span>
-                  <span>
-                    Sesi ini sudah ditandai selesai. Pertemuan baru tidak dapat ditambahkan atau dicatat kembali.
-                  </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600">
+                      <svg
+                        className="size-3.5 text-slate-500"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                        />
+                      </svg>
+                      <span className="font-semibold text-slate-700">
+                        Terkunci ke Akun Anda
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
-
-            {session &&
-              !isSessionCompleted &&
-              session.status !== "confirmed" && (
-                <div className="bg-amber-50 border border-amber-200 rounded-[8px] p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
-                  <svg
-                    className="size-4.5 text-amber-600 shrink-0 mt-0.5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                  </svg>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-bold text-amber-950">
-                      Sesi Belum Diverifikasi Atasan Langsung
-                    </span>
-                    <span>
-                      Sesi berstatus{" "}
-                      <strong>
-                        {session.status === "rejected"
-                          ? "Perlu Perbaikan"
-                          : "Menunggu Verifikasi"}
-                      </strong>
-                      . Catatan pertemuan baru dapat dicatat dan disimpan secara
-                      resmi setelah sesi disetujui oleh Atasan Langsung /
-                      Pejabat Penilai.
-                    </span>
-                  </div>
-                </div>
-              )}
-
-            {/* Rule Banner: 1 pertemuan = 2 JP. Maks. 2 pertemuan per bulan per jenis kegiatan */}
-            <div className="bg-blue-50/70 border border-blue-200/80 rounded-[8px] px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-blue-950">
-              <svg
-                className="size-4 text-blue-600 shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span>
-                <strong>Ketentuan JP:</strong> 1 pertemuan = 2 JP. Maksimal
-                pelaksanaan adalah 2 pertemuan per bulan per jenis kegiatan.
-              </span>
-            </div>
 
             <div className="bg-white border border-[#e2e6eb] rounded-[10px] shadow-xs overflow-hidden">
               <CatatPertemuanStepper
@@ -1022,14 +965,7 @@ function CatatPertemuanContent() {
               </div>
 
               {/* Action Buttons Bar */}
-              <div className="border-t border-[#eef1f5] bg-white px-4 sm:px-[22px] py-[14px] sm:py-[16px] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
-                <div className="flex items-center justify-center sm:justify-start gap-1.5">
-                  <span className="size-[6px] rounded-full bg-[#10b981]" />
-                  <span className="text-[11.5px] leading-[17.25px] text-[#64748b]">
-                    Pertemuan tercatat resmi dan klaim 2 JP setelah diverifikasi
-                  </span>
-                </div>
-
+              <div className="border-t border-[#eef1f5] bg-white px-4 sm:px-[22px] py-[14px] sm:py-[16px] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 sm:gap-4">
                 <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-2.5">
                   <motion.button
                     type="button"
@@ -1064,18 +1000,21 @@ function CatatPertemuanContent() {
                           : { scale: 1.02 }
                       }
                       whileTap={
-                        !isParticipant || isSessionCompleted
+                        (!isParticipant && !isAdmin) ||
+                        (isSessionCompleted && !isAdmin)
                           ? undefined
                           : { scale: 0.97 }
                       }
                       onClick={handleNextStep}
                       disabled={
-                        isSubmitting || !isParticipant || isSessionCompleted
+                        isSubmitting ||
+                        (!isParticipant && !isAdmin) ||
+                        (isSessionCompleted && !isAdmin)
                       }
                       title={
-                        !isParticipant
+                        !isParticipant && !isAdmin
                           ? "Hanya peserta terdaftar yang dapat menyimpan catatan"
-                          : isSessionCompleted
+                          : isSessionCompleted && !isAdmin
                             ? "Sesi ini sudah selesai sehingga tidak dapat menambah catatan baru"
                             : undefined
                       }
@@ -1084,10 +1023,12 @@ function CatatPertemuanContent() {
                       <span>
                         {isSubmitting
                           ? "Menyimpan..."
-                          : isSessionCompleted
+                          : isSessionCompleted && !isAdmin
                             ? "Sesi Selesai (Terkunci)"
                             : currentStep === 3
-                              ? "Simpan Pertemuan"
+                              ? isAdmin
+                                ? "Simpan Laporan (Admin)"
+                                : "Simpan Pertemuan"
                               : "Lanjut"}
                       </span>
                       {currentStep < 3 && !isSubmitting && (
@@ -1111,21 +1052,6 @@ function CatatPertemuanContent() {
               </div>
             </div>
           </div>
-
-          {/* Right Column: Sidebar */}
-          <CatatPertemuanSidebar
-            currentStep={currentStep}
-            session={session}
-            sessionTitle={session?.title || session?.topic}
-            practitionerRole={practitionerRole}
-            practitionerName={practitionerName}
-            clientName={targetPeserta?.nama || session?.client?.full_name}
-            clientNip={targetPeserta?.nip || session?.client?.nip}
-            clientJabatan={targetPeserta?.jabatan || session?.client?.jabatan}
-            atasanName={atasanName}
-            targetJp={targetPeserta?.target_jp || session?.target_jp}
-            currentJp={targetPeserta?.current_jp || session?.current_jp}
-          />
         </div>
       </main>
 

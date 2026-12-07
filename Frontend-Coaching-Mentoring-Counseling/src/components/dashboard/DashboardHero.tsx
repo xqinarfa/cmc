@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
 
 export function DashboardHero() {
-  const [userName, setUserName] = useState("Andi Pratama");
+  const [userName, setUserName] = useState("");
 
   useEffect(() => {
     try {
@@ -21,7 +20,7 @@ export function DashboardHero() {
   }, []);
   return (
     <section
-      className="relative w-full overflow-hidden pt-6 pb-20 px-4 sm:px-6 lg:px-8 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
+      className="relative w-full overflow-hidden pt-24 pb-28 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
       style={{
         backgroundImage:
           "linear-gradient(134.65deg, rgb(10, 34, 68) 0%, rgb(13, 44, 84) 45%, rgb(11, 58, 107) 100%)",
@@ -61,7 +60,7 @@ export function DashboardHero() {
       </div>
 
       {/* Content Container */}
-      <div className="full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 relative z-10">
+      <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24 relative z-10">
         {/* Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
@@ -69,7 +68,7 @@ export function DashboardHero() {
         >
           <span className="text-white/60">Beranda</span>
           <span className="text-white/40">/</span>
-          <span className="text-white font-semibold">Dashboard Utama</span>
+          <span className="text-white font-semibold">Dashboard</span>
         </nav>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1 pb-1">
@@ -81,39 +80,12 @@ export function DashboardHero() {
             className="flex flex-col gap-1.5 max-w-2xl"
           >
             <h1 className="text-[26px] sm:text-[28px] font-bold leading-tight text-white tracking-[-0.4px]">
-              Selamat Datang, {userName}
+              Selamat Datang di Coaching, Mentoring, Counseling (CMC)
             </h1>
             <p className="text-[13.5px] font-normal leading-[21px] text-white/90">
               Terus melangkah dalam perjalanan pengembangan kompetensi Anda
               untuk mendukung transportasi maju Indonesia.
             </p>
-          </motion.div>
-
-          {/* Right Action Button: Catat Sesi Baru */}
-          <motion.div
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-            className="shrink-0 self-start sm:self-auto"
-          >
-            <Link
-              href="/sesi/baru"
-              className="h-[40px] px-5 rounded-[8px] bg-white text-[#0a2540] hover:bg-slate-50 border border-white/20 text-[13.5px] font-bold inline-flex items-center gap-2 transition-all hover:shadow-lg cursor-pointer shadow-md group"
-            >
-              <svg
-                className="size-4 text-[#0a2540] group-hover:rotate-90 transition-transform duration-300"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              <span>Catat Sesi Baru</span>
-            </Link>
           </motion.div>
         </div>
       </div>

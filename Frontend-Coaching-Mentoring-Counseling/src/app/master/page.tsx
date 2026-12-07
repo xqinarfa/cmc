@@ -2,6 +2,18 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  History,
+  Home,
+  Landmark,
+  LayoutGrid,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { AppNavbar, AppFooter, AdminGuard } from "@/components/common";
 import {
   searchSikPegawai,
@@ -69,270 +81,261 @@ function MasterDashboardContent() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800">
+    <div className="min-h-dvh w-full bg-[#f7f9fb] text-[#0f172a] font-sans antialiased selection:bg-[#0a2540] selection:text-white flex flex-col justify-between">
+      {/* 1. TOP HEADER NAVBAR */}
       <AppNavbar />
 
-      <main className="flex-1 pb-16">
-        {/* Hero Banner Section */}
-        <div className="relative bg-gradient-to-br from-[#0a2540] via-[#10355c] to-[#1e3a5f] text-white pt-10 pb-20 px-4 sm:px-6 lg:px-8 overflow-hidden shadow-md">
-          {/* Subtle geometric pattern overlay */}
-          <div
-            className="absolute inset-0 opacity-10 pointer-events-none"
+      {/* 2. HERO SECTION (Seragam dengan DashboardHero) */}
+      <section
+        className="relative w-full overflow-hidden pt-24 pb-28 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
+        style={{
+          backgroundImage:
+            "linear-gradient(134.65deg, rgb(10, 34, 68) 0%, rgb(13, 44, 84) 45%, rgb(11, 58, 107) 100%)",
+          borderBottomLeftRadius: "24px",
+          borderBottomRightRadius: "24px",
+          borderTopLeftRadius: "0px",
+          borderTopRightRadius: "0px",
+        }}
+      >
+        {/* Radial Glow Gradient */}
+        <div
+          aria-hidden="true"
+          className="absolute opacity-90 -right-[100px] -top-[100px] size-[500px] rounded-full pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(37,99,235,0.35) 0%, rgba(37,99,235,0) 65%)",
+          }}
+        />
+
+        {/* Kemenhub Hero Image Blend */}
+        <div
+          aria-hidden="true"
+          className="absolute right-0 top-0 bottom-0 w-[55%] pointer-events-none overflow-hidden hidden md:block opacity-45 mix-blend-luminosity"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kemenhub_hero.png"
+            alt="Kementerian Perhubungan"
+            className="w-full h-full object-cover object-left"
             style={{
-              backgroundImage:
-                "radial-gradient(circle at 25px 25px, white 2%, transparent 0%), radial-gradient(circle at 75px 75px, white 2%, transparent 0%)",
-              backgroundSize: "100px 100px",
+              maskImage:
+                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,1) 85%)",
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,1) 85%)",
             }}
           />
-          <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        </div>
 
-          <div className="relative w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24">
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-2 text-xs text-blue-200/80 mb-6">
-              <Link
-                href="/dashboard"
-                className="hover:text-white transition-colors flex items-center gap-1"
-              >
-                <svg
-                  className="w-3.5 h-3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-                  />
-                </svg>
-                Beranda
-              </Link>
-              <span>/</span>
-              <span className="text-amber-300 font-medium">Master Data</span>
-            </nav>
+        {/* Content Container */}
+        <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24 relative z-10">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-2 text-[12px] text-white/70 font-medium mb-2.5"
+          >
+            <Link
+              href="/dashboard"
+              className="text-white/60 hover:text-white transition-colors inline-flex items-center gap-1"
+            >
+              <Home className="size-3.5" strokeWidth={2} />
+              <span>Beranda</span>
+            </Link>
+            <span className="text-white/40">/</span>
+            <span className="text-white font-semibold">Master Data</span>
+          </nav>
 
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                  Pusat Master Data Terpadu
-                </h1>
-                <p className="mt-2 text-sm sm:text-base text-blue-100/90 max-w-2xl leading-relaxed">
-                  Kelola dan integrasikan seluruh basis data kepegawaian dan
-                  struktur kelembagaan Kementerian Perhubungan untuk mendukung
-                  efektivitas program Coaching, Mentoring, dan Counseling.
-                </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1 pb-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+              className="flex flex-col gap-1.5 max-w-2xl"
+            >
+              <h1 className="text-[26px] sm:text-[28px] font-bold leading-tight text-white tracking-[-0.4px]">
+                Pusat Master Data Terpadu
+              </h1>
+              <p className="text-[13.5px] font-normal leading-[21px] text-white/90">
+                Kelola dan integrasikan seluruh basis data kepegawaian serta
+                struktur kelembagaan Kementerian Perhubungan untuk mendukung
+                program Coaching, Mentoring, dan Counseling.
+              </p>
+            </motion.div>
+
+            {/* Status Badge */}
+            <div className="inline-flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-[12px] border border-white/15 text-xs text-white self-start sm:self-auto">
+              <div className="size-8 rounded-lg bg-white/15 flex items-center justify-center text-emerald-300 shrink-0">
+                <RefreshCw className="size-4" strokeWidth={2} />
               </div>
-
-              {/* Status Badge */}
-              <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-xl border border-white/15 text-xs text-white">
-                <div className="w-8 h-8 rounded-lg bg-blue-600/40 flex items-center justify-center text-blue-200">
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                    />
-                  </svg>
+              <div>
+                <div className="font-semibold text-white text-[12.5px]">
+                  Terhubung SIK Dephub
                 </div>
-                <div>
-                  <div className="font-semibold text-white">
-                    Terhubung SIK Dephub
-                  </div>
-                  <div className="text-[11px] text-blue-200/80">
-                    SOAP Web Service Aktif
-                  </div>
+                <div className="text-[11px] text-white/75">
+                  SOAP Web Service Aktif
                 </div>
               </div>
             </div>
           </div>
         </div>
+      </section>
 
-        {/* Global Summary Stats Bar (Floating Over Hero) */}
-        <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24 -mt-10 relative z-10">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 bg-white rounded-2xl shadow-lg border border-slate-200/80 p-4 sm:p-6">
-            {/* Stat 1: Pegawai */}
-            <div className="flex items-center gap-4 p-2">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-700 shrink-0">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Total Pegawai
-                </div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {loading ? (
-                    <span className="inline-block w-16 h-7 bg-slate-200 animate-pulse rounded" />
-                  ) : (
-                    stats.totalPegawai.toLocaleString("id-ID")
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Aparatur Sipil Negara
-                </div>
-              </div>
+      {/* 3. MAIN CONTENT CONTAINER (Seragam dengan DashboardPage) */}
+      <main className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 -mt-10 relative z-20 pb-16 flex-1 flex flex-col gap-5">
+        {/* Global Summary Stats Bar (Seragam dengan DashboardExecutiveJpCard) */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="bg-gray-100 border border-[#e2e6eb] rounded-[14px] p-5.5 shadow-[0px_12px_24px_rgba(0,0,0,0.09)] w-full relative overflow-hidden transition-all"
+        >
+          {/* Background Pattern Image (halus di atas kartu) */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 opacity-[0.06] invert rounded-[14px] overflow-hidden pointer-events-none"
+            style={{
+              backgroundImage: 'url("/hero-background.svg")',
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundRepeat: "no-repeat",
+            }}
+          />
+
+          <div className="relative z-10 flex flex-col gap-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-bold tracking-[0.6px] uppercase text-[#64748b]">
+                Ringkasan Basis Data Terintegrasi
+              </span>
             </div>
 
-            {/* Stat 2: Satker */}
-            <div className="flex items-center gap-4 p-2 border-t sm:border-t-0 sm:border-l border-slate-100">
-              <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-700 shrink-0">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                  />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Satuan Kerja
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {/* Stat 1: Pegawai */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-blue-50 border border-blue-200/70 flex items-center justify-center text-[#0a2540] shrink-0">
+                  <Users className="size-5" strokeWidth={2} />
                 </div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {loading ? (
-                    <span className="inline-block w-10 h-7 bg-slate-200 animate-pulse rounded" />
-                  ) : (
-                    stats.totalSatker.toLocaleString("id-ID")
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Tingkat Eselon I
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Total Pegawai
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {loading ? (
+                      <span className="inline-block w-16 h-6 bg-slate-200 animate-pulse rounded" />
+                    ) : (
+                      stats.totalPegawai.toLocaleString("id-ID")
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#64748b]">
+                    Aparatur Sipil Negara
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Stat 3: Unit Kerja */}
-            <div className="flex items-center gap-4 p-2 border-t lg:border-t-0 lg:border-l border-slate-100">
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-700 shrink-0">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Unit Kerja / Kantor
+              {/* Stat 2: Satker */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-700 shrink-0">
+                  <Building2 className="size-5" strokeWidth={2} />
                 </div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {loading ? (
-                    <span className="inline-block w-12 h-7 bg-slate-200 animate-pulse rounded" />
-                  ) : (
-                    stats.totalUnit.toLocaleString("id-ID")
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  UPT & Balai Seluruh RI
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Satuan Kerja
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {loading ? (
+                      <span className="inline-block w-10 h-6 bg-slate-200 animate-pulse rounded" />
+                    ) : (
+                      stats.totalSatker.toLocaleString("id-ID")
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#64748b]">
+                    Tingkat Eselon I
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Stat 4: Sub Unit Kerja */}
-            <div className="flex items-center gap-4 p-2 border-t sm:border-t-0 sm:border-l border-slate-100">
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-700 shrink-0">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                  />
-                </svg>
+              {/* Stat 3: Unit Kerja */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-indigo-50 border border-indigo-200/70 flex items-center justify-center text-indigo-700 shrink-0">
+                  <Landmark className="size-5" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Unit Kerja / Kantor
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {loading ? (
+                      <span className="inline-block w-12 h-6 bg-slate-200 animate-pulse rounded" />
+                    ) : (
+                      stats.totalUnit.toLocaleString("id-ID")
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#64748b]">
+                    UPT &amp; Balai Seluruh RI
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Sub Unit Kerja
+
+              {/* Stat 4: Sub Unit Kerja */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-700 shrink-0">
+                  <LayoutGrid className="size-5" strokeWidth={2} />
                 </div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {loading ? (
-                    <span className="inline-block w-10 h-7 bg-slate-200 animate-pulse rounded" />
-                  ) : (
-                    stats.totalSubUnit.toLocaleString("id-ID")
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Seksi / Bagian Operasional
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Sub Unit Kerja
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {loading ? (
+                      <span className="inline-block w-10 h-6 bg-slate-200 animate-pulse rounded" />
+                    ) : (
+                      stats.totalSubUnit.toLocaleString("id-ID")
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#64748b]">
+                    Seksi / Bagian Operasional
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Two Main Cards Grid */}
-        <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24 mt-10">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Section Header + Two Main Cards Grid */}
+        <div className="flex flex-col gap-3 pt-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-[11.5px] font-bold tracking-[0.6px] uppercase text-[#64748b]">
+              Modul Master Data
+            </span>
+            <span className="text-[12px] font-semibold text-[#0a2540] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
+              <span>2</span>
+            </span>
+            <div className="flex-1 h-px bg-[#e2e6eb] min-w-[24px]" />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Card 1: Master Pegawai */}
-            <div className="group bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col overflow-hidden relative">
-              {/* Top Accent Strip */}
-              <div className="h-2 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500" />
-
-              <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.05, ease: "easeOut" }}
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_28px_rgba(15,23,42,0.08)] hover:border-[#0a2540]/30 transition-all duration-200 flex flex-col overflow-hidden"
+            >
+              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 group-hover:scale-105 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300 shadow-sm">
-                      <svg
-                        className="w-7 h-7"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-                        />
-                      </svg>
+                    <div className="size-12 rounded-[12px] bg-[#0a2540]/5 border border-[#0a2540]/15 flex items-center justify-center text-[#0a2540] group-hover:bg-[#0a2540] group-hover:text-white transition-colors">
+                      <Users className="size-6" strokeWidth={2} />
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-[#0a2540] border border-blue-200/80">
+                      <span className="size-1.5 rounded-full bg-blue-600" />
                       Direktori ASN
                     </span>
                   </div>
 
-                  <h2 className="text-2xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
+                  <h2 className="text-[20px] font-bold text-[#0f172a] tracking-[-0.2px]">
                     Master Pegawai
                   </h2>
 
-                  <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                  <p className="mt-2 text-[13px] text-[#64748b] leading-relaxed">
                     Manajemen data aparatur sipil negara terpusat. Cari pegawai
                     berdasarkan NIP, nama, jabatan, atau instansi, kelola data
                     penempatan, pantau riwayat sinkronisasi SIK, dan akses
@@ -341,161 +344,74 @@ function MasterDashboardContent() {
 
                   {/* Highlights feature list */}
                   <div className="mt-5 space-y-2">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
+                    {[
+                      "Pencarian Cerdas Multi-Kriteria (NIP, Nama, Jabatan)",
+                      "Sinkronisasi SOAP SIK Dephub Otomatis & Manual (Multi-Kantor)",
+                      "Log & Riwayat Perubahan Data Pegawai Tersimpan",
+                      "Tampilan Grid Kartu & Tabel Responsif dengan Pagination",
+                    ].map((item) => (
+                      <div
+                        key={item}
+                        className="flex items-center gap-2.5 text-[12px] text-[#475569]"
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
+                        <Check
+                          className="size-4 text-[#067647] shrink-0"
+                          strokeWidth={2.5}
                         />
-                      </svg>
-                      <span>
-                        Pencarian Cerdas Multi-Kriteria (NIP, Nama, Jabatan)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        Sinkronisasi SOAP SIK Dephub Otomatis & Manual
-                        (Multi-Kantor)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        Log & Riwayat Perubahan Data Pegawai Tersimpan
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        Tampilan Grid Kartu & Tabel Responsif dengan Pagination
-                      </span>
-                    </div>
+                        <span>{item}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
                 {/* Card Actions & Footer */}
-                <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="mt-7 pt-5 border-t border-[#e2e6eb] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                   <Link
                     href="/master-pegawai/sync-history"
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                    className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#334155] bg-slate-50 hover:bg-slate-100 border border-[#e2e6eb] rounded-[8px] transition-colors"
                   >
-                    <svg
-                      className="w-4 h-4 text-slate-500"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                      />
-                    </svg>
-                    Riwayat Sinkronisasi
+                    <History className="size-3.5 text-[#64748b]" strokeWidth={2} />
+                    <span>Riwayat Sinkronisasi</span>
                   </Link>
 
                   <Link
                     href="/master-pegawai"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-md hover:shadow-lg transition-all group-hover:translate-x-0.5"
+                    className="h-9 px-4 inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
                   >
-                    Buka Master Pegawai
-                    <svg
-                      className="w-4 h-4 group-hover:translate-x-1 transition-transform"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M14 5l7 7m0 0l-7 7m7-7H3"
-                      />
-                    </svg>
+                    <span>Buka Master Pegawai</span>
+                    <ArrowRight
+                      className="size-3.5 group-hover:translate-x-0.5 transition-transform"
+                      strokeWidth={2.2}
+                    />
                   </Link>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Card 2: Master Instansi */}
-            <div className="group bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-amber-400 transition-all duration-300 flex flex-col overflow-hidden relative">
-              {/* Top Accent Strip */}
-              <div className="h-2 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600" />
-
-              <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_28px_rgba(15,23,42,0.08)] hover:border-amber-400/70 transition-all duration-200 flex flex-col overflow-hidden"
+            >
+              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 group-hover:scale-105 group-hover:bg-amber-600 group-hover:text-white transition-all duration-300 shadow-sm">
-                      <svg
-                        className="w-7 h-7"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                        />
-                      </svg>
+                    <div className="size-12 rounded-[12px] bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700 group-hover:bg-amber-600 group-hover:text-white transition-colors">
+                      <Building2 className="size-6" strokeWidth={2} />
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                      <span className="size-1.5 rounded-full bg-amber-600" />
                       Hierarki Organisasi 3 Tingkat
                     </span>
                   </div>
 
-                  <h2 className="text-2xl font-bold text-slate-900 group-hover:text-amber-700 transition-colors">
+                  <h2 className="text-[20px] font-bold text-[#0f172a] tracking-[-0.2px]">
                     Master Instansi
                   </h2>
 
-                  <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                  <p className="mt-2 text-[13px] text-[#64748b] leading-relaxed">
                     Manajemen struktur kelembagaan Kementerian Perhubungan
                     secara terstruktur. Visualisasi pohon hierarki Satuan Kerja,
                     Unit Kerja, dan Sub Unit Kerja beserta daftar personil
@@ -504,119 +420,61 @@ function MasterDashboardContent() {
 
                   {/* Highlights feature list */}
                   <div className="mt-5 space-y-2">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
+                    {[
+                      "Visualisasi Pohon Organisasi Interaktif (Hierarki Tree)",
+                      `${stats.totalSatker > 0 ? `${stats.totalSatker} Satuan Kerja` : "Satuan Kerja"} & ${stats.totalUnit > 0 ? `${stats.totalUnit}+ Unit Kerja` : "Unit Kerja"} se-Indonesia`,
+                      "Daftar Roster Pegawai Langsung per Instansi Terpilih",
+                      "Sinkronisasi Data Kantor & Sub Unit Langsung dari SIK Dephub",
+                    ].map((item) => (
+                      <div
+                        key={item}
+                        className="flex items-center gap-2.5 text-[12px] text-[#475569]"
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
+                        <Check
+                          className="size-4 text-[#067647] shrink-0"
+                          strokeWidth={2.5}
                         />
-                      </svg>
-                      <span>
-                        Visualisasi Pohon Organisasi Interaktif (Hierarki Tree)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        {stats.totalSatker > 0 ? `${stats.totalSatker} Satuan Kerja` : "Satuan Kerja"} & {stats.totalUnit > 0 ? `${stats.totalUnit}+ Unit Kerja` : "Unit Kerja"} se-Indonesia
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        Daftar Roster Pegawai Langsung per Instansi Terpilih
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                      <svg
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      <span>
-                        Sinkronisasi Data Kantor & Sub Unit Langsung dari SIK
-                        Dephub
-                      </span>
-                    </div>
+                        <span>{item}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
                 {/* Card Actions & Footer */}
-                <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="text-xs text-slate-500 flex items-center gap-2">
-                    <span className="font-semibold text-slate-700">{stats.totalSatker}</span>{" "}
-                    Satker •{" "}
-                    <span className="font-semibold text-slate-700">{stats.totalUnit}</span>{" "}
-                    Unit •{" "}
-                    <span className="font-semibold text-slate-700">{stats.totalSubUnit}</span> Sub
-                    Unit
+                <div className="mt-7 pt-5 border-t border-[#e2e6eb] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <div className="text-[12px] text-[#64748b] flex items-center gap-1.5">
+                    <span className="font-semibold text-[#0f172a]">
+                      {stats.totalSatker}
+                    </span>{" "}
+                    Satker &bull;{" "}
+                    <span className="font-semibold text-[#0f172a]">
+                      {stats.totalUnit}
+                    </span>{" "}
+                    Unit &bull;{" "}
+                    <span className="font-semibold text-[#0f172a]">
+                      {stats.totalSubUnit}
+                    </span>{" "}
+                    Sub Unit
                   </div>
 
                   <Link
                     href="/master-instansi"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 active:bg-amber-800 rounded-xl shadow-md hover:shadow-lg transition-all group-hover:translate-x-0.5"
+                    className="h-9 px-4 inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
                   >
-                    Buka Master Instansi
-                    <svg
-                      className="w-4 h-4 group-hover:translate-x-1 transition-transform"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M14 5l7 7m0 0l-7 7m7-7H3"
-                      />
-                    </svg>
+                    <span>Buka Master Instansi</span>
+                    <ArrowRight
+                      className="size-3.5 group-hover:translate-x-0.5 transition-transform"
+                      strokeWidth={2.2}
+                    />
                   </Link>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </main>
 
+      {/* 4. INSTITUTIONAL FOOTER */}
       <AppFooter />
     </div>
   );

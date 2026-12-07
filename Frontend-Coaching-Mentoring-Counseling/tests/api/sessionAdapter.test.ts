@@ -121,9 +121,65 @@ describe("sessionAdapter", () => {
 
       const result = mapApiSessionToSessionItem(apiSession);
 
+      expect(result.category).toBe("Counseling");
       expect(result.status).toBe("selesai");
       expect(result.section).toBe("selesai");
-      expect(result.mentorOrCoachLabel).toBe("Konselor:");
+      expect(result.mentorOrCoachLabel).toBe("Consultant:");
+    });
+
+    it("should distinguish awaiting_practitioner (amber) from pending verifikator (blue)", () => {
+      const awaitingSession: ApiSession = {
+        id: "sesi-awaiting-1",
+        client_id: "client-1",
+        type: "coaching",
+        status: "awaiting_practitioner",
+        title: "Coaching Awal",
+        current_jp: 0,
+        target_jp: 6,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        practitioner: {
+          id: "coach-1",
+          nip: "198001012005011001",
+          email: "coach@dephub.go.id",
+          full_name: "Coach Desy",
+          role: "coach",
+        },
+      };
+
+      const pendingVerifikatorSession: ApiSession = {
+        id: "sesi-pending-1",
+        client_id: "client-1",
+        type: "coaching",
+        status: "pending",
+        title: "Coaching Selesai Menunggu Sertifikat",
+        atasan_nama: "Kepala Pusat",
+        current_jp: 6,
+        target_jp: 6,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        practitioner: {
+          id: "coach-1",
+          nip: "198001012005011001",
+          email: "coach@dephub.go.id",
+          full_name: "Coach Desy",
+          role: "coach",
+        },
+      };
+
+      const mappedAwaiting = mapApiSessionToSessionItem(awaitingSession);
+      const mappedPending = mapApiSessionToSessionItem(pendingVerifikatorSession);
+
+      expect(mappedAwaiting.statusLabel).toBe("Menunggu Verifikasi Coach");
+      expect(mappedAwaiting.alertType).toBe("amber");
+      expect(mappedAwaiting.alertAuthor).toBe("Verifikasi Coach");
+      expect(mappedAwaiting.alertText).toContain("diterima atau ditolak dengan catatan");
+
+      expect(mappedPending.statusLabel).toBe("Menunggu Verifikasi Verifikator");
+      expect(mappedPending.alertType).toBe("blue");
+      expect(mappedPending.alertAuthor).toBe("Verifikasi Sertifikat");
+      expect(mappedPending.alertText).toContain("Kepala Pusat");
+      expect(mappedPending.alertText).toContain("penerbitan sertifikat");
     });
   });
 

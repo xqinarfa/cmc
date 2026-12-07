@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   fetchSessions,
+  fetchSessionsPaginated,
   fetchSession,
   bookSession,
   updateSessionStatus,
@@ -9,6 +10,7 @@ import {
   resendNotification,
   fetchPractitioners,
   fetchCurrentUser,
+  updateCurrentUserProfile,
 } from "@/lib/api/sessions";
 
 describe("sessions API client", () => {
@@ -42,6 +44,36 @@ describe("sessions API client", () => {
     expect(url).toContain("/sessions?status=pending&type=coaching");
     expect((options.headers as Record<string, string>).Authorization).toBe("Bearer fake-jwt-token-123");
     expect(result).toEqual(mockSessions);
+  });
+
+  it("fetchSessionsPaginated should send page, limit, normalized type, and search params", async () => {
+    const mockPaginated = {
+      items: [
+        { id: "s-1", title: "Konseling Karier", type: "counseling", status: "confirmed" },
+      ],
+      total: 12,
+      page: 2,
+      limit: 5,
+      total_pages: 3,
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: mockPaginated }),
+    });
+
+    const result = await fetchSessionsPaginated({
+      page: 2,
+      limit: 5,
+      type: "konseling",
+      search: "Karier",
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url] = vi.mocked(global.fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/sessions?page=2&limit=5&type=counseling&search=Karier");
+    expect(result).toEqual(mockPaginated);
   });
 
   it("fetchSession should fetch single session by id", async () => {
@@ -175,6 +207,35 @@ describe("sessions API client", () => {
 
     const result = await fetchCurrentUser();
     expect(result).toEqual(mockUser);
+  });
+
+  it("updateCurrentUserProfile should PUT /users/me and update localStorage", async () => {
+    const updatedUser = {
+      id: "u-1",
+      nip: "198904122014031002",
+      email: "wahid@kemenhub.go.id",
+      full_name: "Wahid Mahmudi, M.T.",
+      phone: "08123456789",
+      role: "pegawai",
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: updatedUser }),
+    });
+
+    const result = await updateCurrentUserProfile({
+      full_name: "Wahid Mahmudi, M.T.",
+      phone: "08123456789",
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = vi.mocked(global.fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/users/me");
+    expect(options.method).toBe("PUT");
+    expect(result).toEqual(updatedUser);
+    expect(localStorage.getItem("user")).toBe(JSON.stringify(updatedUser));
   });
 
   it("should throw formatted error when HTTP request fails", async () => {

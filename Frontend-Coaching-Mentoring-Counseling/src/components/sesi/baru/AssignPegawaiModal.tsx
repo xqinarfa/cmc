@@ -16,6 +16,7 @@ interface AssignPegawaiModalProps {
   onSelectPegawai: (pegawai: SIKPegawai) => void;
   currentNip?: string;
   selectedNips?: string[];
+  excludedNip?: string;
   isGroupMode?: boolean;
   unitKerjaNama?: string;
   unitKerjaKode?: string;
@@ -28,6 +29,7 @@ export default function AssignPegawaiModal({
   onSelectPegawai,
   currentNip,
   selectedNips = [],
+  excludedNip,
   isGroupMode = false,
   unitKerjaNama,
   unitKerjaKode,
@@ -354,18 +356,29 @@ export default function AssignPegawaiModal({
                 filteredList.map((p) => {
                   const isCurrent = p.nip === currentNip;
                   const isInGroup = isGroupMode && selectedNips.includes(p.nip);
-                  const isSelected = isGroupMode ? isInGroup : isCurrent;
+                  const isExcludedAsPractitioner =
+                    Boolean(excludedNip?.trim()) &&
+                    p.nip.trim() === excludedNip!.trim();
+                  const isSelected =
+                    !isExcludedAsPractitioner &&
+                    (isGroupMode ? isInGroup : isCurrent);
 
                   return (
                     <div
                       key={p.nip}
-                      onClick={() => onSelectPegawai(p)}
-                      className={`p-3.5 rounded-[10px] border transition-all cursor-pointer flex items-center justify-between gap-3 group ${
-                        isSelected
-                          ? isGroupMode
-                            ? "bg-[#f0fdf4] border-emerald-500 ring-1 ring-emerald-500"
-                            : "bg-[#f5f8fc] border-[#0a2540] ring-1 ring-[#0a2540]"
-                          : "bg-white border-[#e2e6eb] hover:border-[#0a2540]/40 hover:bg-slate-50/60 shadow-2xs"
+                      aria-disabled={isExcludedAsPractitioner}
+                      onClick={() => {
+                        if (isExcludedAsPractitioner) return;
+                        onSelectPegawai(p);
+                      }}
+                      className={`p-3.5 rounded-[10px] border transition-all flex items-center justify-between gap-3 group ${
+                        isExcludedAsPractitioner
+                          ? "bg-slate-50 border-slate-200 opacity-65 cursor-not-allowed"
+                          : isSelected
+                            ? isGroupMode
+                              ? "bg-[#f0fdf4] border-emerald-500 ring-1 ring-emerald-500 cursor-pointer"
+                              : "bg-[#f5f8fc] border-[#0a2540] ring-1 ring-[#0a2540] cursor-pointer"
+                            : "bg-white border-[#e2e6eb] hover:border-[#0a2540]/40 hover:bg-slate-50/60 shadow-2xs cursor-pointer"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -377,12 +390,17 @@ export default function AssignPegawaiModal({
                             <h4 className="font-semibold text-slate-900 group-hover:text-[#0a2540] text-xs sm:text-[13.5px] truncate">
                               {formatFullName(p)}
                             </h4>
-                            {isCurrent && !isGroupMode && (
+                            {isExcludedAsPractitioner && (
+                              <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                                Sudah menjadi Coach / Mentor / Consultant
+                              </span>
+                            )}
+                            {isCurrent && !isGroupMode && !isExcludedAsPractitioner && (
                               <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-semibold bg-[#f1f5f9] text-[#0a2540] border border-[#e2e6eb] shrink-0">
                                 Saat Ini
                               </span>
                             )}
-                            {isInGroup && (
+                            {isInGroup && !isExcludedAsPractitioner && (
                               <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
                                 ✓ Dalam Kelompok
                               </span>
@@ -423,7 +441,11 @@ export default function AssignPegawaiModal({
                       </div>
 
                       <div className="shrink-0">
-                        {isGroupMode ? (
+                        {isExcludedAsPractitioner ? (
+                          <span className="px-3 py-1.5 rounded-[6px] text-[11px] font-semibold bg-slate-200 text-slate-500 inline-block">
+                            Pendamping
+                          </span>
+                        ) : isGroupMode ? (
                           <button
                             type="button"
                             onClick={(e) => {

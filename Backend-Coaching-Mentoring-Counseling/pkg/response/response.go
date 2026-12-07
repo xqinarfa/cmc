@@ -2,7 +2,9 @@ package response
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	sharederrors "github.com/kalanara/cmc-backend/internal/shared/domain"
@@ -59,7 +61,11 @@ func HandleDomainError(c *gin.Context, err error) {
 	case errors.Is(err, sharederrors.ErrTokenRevoked):
 		Error(c, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked or logged out", nil)
 	case errors.Is(err, sharederrors.ErrForbidden):
-		Error(c, http.StatusForbidden, "FORBIDDEN", "You do not have permission to access this resource", nil)
+		msg := strings.TrimPrefix(err.Error(), sharederrors.ErrForbidden.Error()+": ")
+		if msg == sharederrors.ErrForbidden.Error() {
+			msg = "You do not have permission to access this resource"
+		}
+		Error(c, http.StatusForbidden, "FORBIDDEN", msg, nil)
 	case errors.Is(err, sharederrors.ErrSessionNotFound):
 		Error(c, http.StatusNotFound, "SESSION_NOT_FOUND", "Session not found", nil)
 	case errors.Is(err, sharederrors.ErrPractitionerNotFound):
@@ -72,9 +78,18 @@ func HandleDomainError(c *gin.Context, err error) {
 		Error(c, http.StatusBadRequest, "SESSION_NOT_VERIFIED", err.Error(), nil)
 	case errors.Is(err, sharederrors.ErrMaxMonthlyMeetingsExceeded):
 		Error(c, http.StatusBadRequest, "MAX_MONTHLY_MEETINGS_EXCEEDED", err.Error(), nil)
+	case errors.Is(err, sharederrors.ErrBadRequest):
+		msg := strings.TrimPrefix(err.Error(), sharederrors.ErrBadRequest.Error()+": ")
+		Error(c, http.StatusBadRequest, "BAD_REQUEST", msg, nil)
+	case errors.Is(err, sharederrors.ErrInvalidSessionStatus):
+		Error(c, http.StatusBadRequest, "INVALID_SESSION_STATUS", err.Error(), nil)
+	case errors.Is(err, sharederrors.ErrConflict):
+		Error(c, http.StatusConflict, "CONFLICT", err.Error(), nil)
 	case errors.Is(err, sharederrors.ErrRateLimitExceeded):
 		Error(c, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Rate limit exceeded, please retry later", nil)
 	default:
+		reqID, _ := c.Get("RequestID")
+		slog.Error("Unhandled domain error", "error", err, "request_id", reqID, "method", c.Request.Method, "path", c.Request.URL.Path)
 		Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred", nil)
 	}
 }

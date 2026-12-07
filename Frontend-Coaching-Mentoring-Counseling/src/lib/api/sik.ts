@@ -39,6 +39,70 @@ export interface SIKPegawai {
   masa_kerja_tahun?: number;
   masa_kerja_bulan?: number;
   system_role?: string;
+  is_coach?: boolean;
+  is_mentor?: boolean;
+  is_consultant?: boolean;
+  is_practitioner_available?: boolean;
+  certificates_count?: number;
+}
+
+export interface PractitionerCertificate {
+  id: string;
+  nip: string;
+  user_id?: string;
+  title: string;
+  description: string;
+  file_name: string;
+  file_url: string;
+  file_size: number;
+  mime_type?: string;
+  created_at?: string;
+}
+
+export interface PegawaiPractitionerInfo {
+  nip: string;
+  nama: string;
+  unit_kerja: string;
+  jabatan?: string;
+  is_registered?: boolean;
+  is_coach: boolean;
+  is_mentor: boolean;
+  is_consultant: boolean;
+  is_practitioner_available: boolean;
+  certificates: PractitionerCertificate[];
+}
+
+export interface AvailablePractitioner {
+  id: string;
+  nip: string;
+  nama: string;
+  full_name: string;
+  email?: string;
+  jabatan?: string;
+  pangkat_golongan?: string;
+  unit_kerja?: string;
+  sub_unit_kerja?: string;
+  satuan_kerja?: string;
+  status_kepegawaian?: string;
+  avatar_url?: string;
+  system_role?: string;
+  is_coach: boolean;
+  is_mentor: boolean;
+  is_consultant: boolean;
+  is_practitioner_available: boolean;
+  certificates: PractitionerCertificate[];
+}
+
+export function resolveBackendFileUrl(fileUrl: string): string {
+  if (!fileUrl) return "";
+  if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
+  const envUrl =
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    "http://localhost:8080/api/v1";
+  const origin = envUrl.replace(/\/api\/v1\/?$/, "").replace(/\/$/, "");
+  const cleanPath = fileUrl.startsWith("/") ? fileUrl : `/${fileUrl}`;
+  return `${origin}${cleanPath}`;
 }
 
 function getApiUrl(endpoint: string): string {
@@ -206,8 +270,26 @@ export async function syncMasterSIK(
   }
 }
 
+export interface SIKSummaryStats {
+  total: number;
+  pns_count: number;
+  pppk_count: number;
+  units_count: number;
+}
+
+export interface SIKPegawaiSearchResult {
+  items: SIKPegawai[];
+  total: number;
+  page?: number;
+  limit?: number;
+  total_pages?: number;
+  has_prev?: boolean;
+  has_next?: boolean;
+  stats?: SIKSummaryStats;
+}
+
 /**
- * Pencarian pegawai di SIK berdasarkan nama, NIP, jabatan, unit kerja, atau sub unit kerja
+ * Pencarian & pagination pegawai di SIK berdasarkan nama, NIP, jabatan, unit kerja, atau sub unit kerja
  */
 export async function searchSikPegawai(
   query: string,
@@ -216,14 +298,27 @@ export async function searchSikPegawai(
   unitKerja = "",
   subUnitKerja = "",
   satuanKerja = "",
-  status = ""
-): Promise<{ items: SIKPegawai[]; total: number }> {
+  status = "",
+  options?: {
+    page?: number;
+    includeStats?: boolean;
+    structuralOnly?: boolean;
+    signal?: AbortSignal;
+  }
+): Promise<SIKPegawaiSearchResult> {
   try {
+    const clampedLimit = Math.min(100, Math.max(1, limit));
     const params = new URLSearchParams({
       q: query,
-      limit: limit.toString(),
-      offset: offset.toString(),
+      limit: clampedLimit.toString(),
     });
+    if (options?.page && options.page > 0) {
+      params.append("page", options.page.toString());
+    } else {
+      params.append("offset", Math.max(0, offset).toString());
+    }
+    if (options?.includeStats) params.append("include_stats", "true");
+    if (options?.structuralOnly) params.append("structural_only", "true");
     if (unitKerja && unitKerja !== "all") params.append("unit_kerja", unitKerja);
     if (subUnitKerja && subUnitKerja !== "all") params.append("sub_unit_kerja", subUnitKerja);
     if (satuanKerja && satuanKerja !== "all") params.append("satuan_kerja", satuanKerja);
@@ -234,14 +329,25 @@ export async function searchSikPegawai(
         "Content-Type": "application/json",
         ...getAuthHeader(),
       },
+      signal: options?.signal,
     });
     if (!res.ok) return { items: [], total: 0 };
     const body = await res.json();
+    const data = body.data || {};
     return {
-      items: body.data?.items || [],
-      total: body.data?.total || 0,
+      items: data.items || [],
+      total: data.total || 0,
+      page: data.page,
+      limit: data.limit,
+      total_pages: data.total_pages,
+      has_prev: data.has_prev,
+      has_next: data.has_next,
+      stats: data.stats,
     };
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw err;
+    }
     console.error("Gagal melakukan pencarian pegawai SIK:", err);
     return { items: [], total: 0 };
   }
@@ -460,6 +566,482 @@ export async function updatePegawaiRole(
   } catch (err: any) {
     console.error("Error memperbarui peran pegawai:", err);
     throw err;
+  }
+}
+
+export interface SIKPegawaiLookupItem {
+  pegawai: SIKPegawai;
+  already_exists: boolean;
+  name_matched: boolean;
+}
+
+export interface SIKPegawaiLookupResult {
+  items: SIKPegawaiLookupItem[];
+  total: number;
+  source: string;
+  searched_scope: string;
+  hint?: string;
+}
+
+/**
+ * Mencari kandidat pegawai secara langsung (live) di SIK Kemenhub berdasarkan NIP dan/atau Nama
+ */
+export async function lookupSikPegawaiLive(params: {
+  nip?: string;
+  nama?: string;
+  unit_kerja?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data?: SIKPegawaiLookupResult;
+}> {
+  const nip = (params.nip || "").trim();
+  const nama = (params.nama || "").trim();
+  const unit_kerja =
+    params.unit_kerja && params.unit_kerja !== "all"
+      ? params.unit_kerja.trim()
+      : "";
+
+  if (!nip && !nama) {
+    return {
+      success: false,
+      message: "Masukkan NIP atau Nama pegawai untuk mencari di SIK.",
+    };
+  }
+
+  try {
+    const res = await fetch(getApiUrl("/sik/pegawai/lookup"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+      },
+      body: JSON.stringify({
+        nip: nip || undefined,
+        nama: nama || undefined,
+        unit_kerja: unit_kerja || undefined,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message:
+          body?.message ||
+          `Gagal mencari pegawai di SIK Kemenhub (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Pencarian SIK selesai",
+      data: body?.data,
+    };
+  } catch (err) {
+    console.error("Gagal melakukan lookup pegawai SIK live:", err);
+    return {
+      success: false,
+      message:
+        "Gagal menghubungi server SIK. Pastikan server backend sedang aktif.",
+    };
+  }
+}
+
+export interface SIKIndividualSyncItem {
+  pegawai: SIKPegawai;
+  action: "INSERT" | "UPDATE" | "UNCHANGED" | string;
+  changed_fields?: string[];
+}
+
+export interface SIKIndividualSyncFailedItem {
+  nip?: string;
+  nama?: string;
+  reason: string;
+}
+
+export interface SIKIndividualSyncResult {
+  synced: SIKIndividualSyncItem[];
+  failed?: SIKIndividualSyncFailedItem[];
+  total_synced: number;
+  total_inserted: number;
+  total_updated: number;
+  total_unchanged: number;
+  source: string;
+  synced_at: string;
+  message: string;
+  history_id?: string;
+}
+
+/**
+ * Menyinkronkan / menambahkan pegawai tertentu berdasarkan NIP dan/atau Nama dari SIK ke aplikasi
+ */
+export async function syncSikPegawaiIndividual(params: {
+  nip?: string;
+  nama?: string;
+  nips?: string[];
+  unit_kerja?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data?: SIKIndividualSyncResult;
+}> {
+  const nip = (params.nip || "").trim();
+  const nama = (params.nama || "").trim();
+  const nips = (params.nips || []).map((n) => n.trim()).filter(Boolean);
+  const unit_kerja =
+    params.unit_kerja && params.unit_kerja !== "all"
+      ? params.unit_kerja.trim()
+      : "";
+
+  if (!nip && !nama && nips.length === 0) {
+    return {
+      success: false,
+      message: "NIP atau Nama pegawai wajib diisi untuk sinkronisasi.",
+    };
+  }
+
+  try {
+    const res = await fetch(getApiUrl("/sik/pegawai/sync"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+      },
+      body: JSON.stringify({
+        nip: nip || undefined,
+        nama: nama || undefined,
+        nips: nips.length > 0 ? nips : undefined,
+        unit_kerja: unit_kerja || undefined,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message:
+          body?.message ||
+          `Gagal menyinkronkan pegawai dari SIK (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Pegawai berhasil disinkronkan dari SIK",
+      data: body?.data,
+    };
+  } catch (err) {
+    console.error("Gagal sinkronisasi individu pegawai SIK:", err);
+    return {
+      success: false,
+      message:
+        "Gagal menghubungi server SIK. Pastikan server backend sedang aktif.",
+    };
+  }
+}
+
+/**
+ * Mengambil penetapan praktisi (Coach, Mentor, Consultant), ketersediaan, dan sertifikat pegawai
+ */
+export async function fetchPegawaiPractitionerInfo(
+  nip: string,
+): Promise<PegawaiPractitionerInfo | null> {
+  if (!nip) return null;
+  try {
+    const res = await fetch(
+      getApiUrl(`/sik/pegawai/${encodeURIComponent(nip)}/practitioner`),
+      {
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeader(),
+        },
+      },
+    );
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body?.data || null;
+  } catch (err) {
+    console.error("Gagal memuat informasi praktisi pegawai:", err);
+    return null;
+  }
+}
+
+/**
+ * Menetapkan atau mengubah peran praktisi (Coach, Mentor, Consultant) pegawai
+ */
+export async function updatePegawaiPractitioner(
+  nip: string,
+  payload: {
+    is_coach: boolean;
+    is_mentor: boolean;
+    is_consultant: boolean;
+    is_practitioner_available?: boolean;
+  },
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: PegawaiPractitionerInfo;
+}> {
+  try {
+    const res = await fetch(
+      getApiUrl(`/sik/pegawai/${encodeURIComponent(nip)}/practitioner`),
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeader(),
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message:
+          body?.message ||
+          `Gagal menyimpan penetapan praktisi (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Penetapan praktisi berhasil disimpan",
+      data: body?.data,
+    };
+  } catch (err) {
+    console.error("Gagal memperbarui penetapan praktisi:", err);
+    return {
+      success: false,
+      message: "Gagal menghubungi server. Pastikan backend sedang aktif.",
+    };
+  }
+}
+
+/**
+ * Mengunggah satu sertifikat praktisi lengkap dengan judul & deskripsi
+ */
+export async function uploadPractitionerCertificate(
+  nip: string,
+  params: { title: string; description: string; file: File },
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: PractitionerCertificate;
+}> {
+  try {
+    const formData = new FormData();
+    formData.append("title", params.title.trim());
+    formData.append("description", params.description.trim());
+    formData.append("file", params.file);
+
+    const res = await fetch(
+      getApiUrl(`/sik/pegawai/${encodeURIComponent(nip)}/certificates`),
+      {
+        method: "POST",
+        headers: {
+          ...getAuthHeader(),
+        },
+        body: formData,
+      },
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message:
+          body?.message || `Gagal mengunggah sertifikat (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Sertifikat berhasil diunggah",
+      data: body?.data,
+    };
+  } catch (err) {
+    console.error("Gagal mengunggah sertifikat praktisi:", err);
+    return {
+      success: false,
+      message: "Gagal mengunggah sertifikat ke server.",
+    };
+  }
+}
+
+/**
+ * Menghapus sertifikat praktisi tertentu
+ */
+export async function deletePractitionerCertificate(
+  nip: string,
+  certId: string,
+): Promise<{ success: boolean; message: string }> {
+  try {
+    const res = await fetch(
+      getApiUrl(
+        `/sik/pegawai/${encodeURIComponent(nip)}/certificates/${encodeURIComponent(certId)}`,
+      ),
+      {
+        method: "DELETE",
+        headers: {
+          ...getAuthHeader(),
+        },
+      },
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message: body?.message || `Gagal menghapus sertifikat (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Sertifikat berhasil dihapus",
+    };
+  } catch (err) {
+    console.error("Gagal menghapus sertifikat praktisi:", err);
+    return {
+      success: false,
+      message: "Gagal menghubungi server untuk menghapus sertifikat.",
+    };
+  }
+}
+
+/**
+ * Mengubah status ketersediaan (Tersedia / Belum Tersedia) untuk user yang sedang login
+ */
+export async function updateMyPractitionerAvailability(
+  available: boolean,
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: Record<string, unknown>;
+}> {
+  try {
+    const res = await fetch(getApiUrl("/users/me/availability"), {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+      },
+      body: JSON.stringify({ is_practitioner_available: available }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.success === false) {
+      return {
+        success: false,
+        message:
+          body?.message ||
+          `Gagal memperbarui status ketersediaan (${res.status})`,
+      };
+    }
+    return {
+      success: true,
+      message: body?.message || "Status ketersediaan berhasil diperbarui",
+      data: body?.data,
+    };
+  } catch (err) {
+    console.error("Gagal mengubah ketersediaan praktisi:", err);
+    return {
+      success: false,
+      message: "Gagal menghubungi server untuk memperbarui status.",
+    };
+  }
+}
+
+/**
+ * Mengambil daftar Coach / Mentor / Consultant yang berstatus Tersedia
+ */
+export async function fetchAvailablePractitioners(params: {
+  type?: "coaching" | "mentoring" | "counseling" | "";
+  q?: string;
+  unit_kerja?: string;
+  limit?: number;
+}): Promise<{ items: AvailablePractitioner[]; total: number }> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.type) qs.set("type", params.type);
+    if (params.q && params.q.trim()) qs.set("q", params.q.trim());
+    if (params.unit_kerja && params.unit_kerja.trim())
+      qs.set("unit_kerja", params.unit_kerja.trim());
+    qs.set("limit", String(params.limit || 100));
+
+    const res = await fetch(
+      getApiUrl(`/practitioners/available?${qs.toString()}`),
+      {
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeader(),
+        },
+      },
+    );
+    if (!res.ok) return { items: [], total: 0 };
+    const body = await res.json();
+    const data = body?.data;
+    if (data && Array.isArray(data.items)) {
+      return {
+        items: data.items,
+        total: typeof data.total === "number" ? data.total : data.items.length,
+      };
+    }
+    return { items: [], total: 0 };
+  } catch (err) {
+    console.error("Gagal memuat praktisi tersedia:", err);
+    return { items: [], total: 0 };
+  }
+}
+
+export interface PractitionerImportRowResult {
+  row: number;
+  nip: string;
+  nama?: string;
+  roles?: string[];
+  status: "success" | "failed" | "skipped";
+  message: string;
+}
+
+export interface PractitionerImportSummary {
+  total_rows: number;
+  success_count: number;
+  failed_count: number;
+  skipped_count: number;
+  results: PractitionerImportRowResult[];
+}
+
+export function getPractitionerImportTemplateUrl(): string {
+  return getApiUrl("/sik/practitioners/import-template");
+}
+
+export async function importPractitionersExcel(
+  file: File,
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: PractitionerImportSummary;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch(getApiUrl("/sik/practitioners/import-excel"), {
+      method: "POST",
+      headers: {
+        ...getAuthHeader(),
+      },
+      body: formData,
+    });
+    const body = await res.json();
+    if (!res.ok || body.success === false) {
+      return {
+        success: false,
+        message: body.message || "Gagal mengimpor data Coach dari Excel",
+      };
+    }
+    return {
+      success: true,
+      message: body.message || "Impor Excel selesai diproses",
+      data: body.data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || "Terjadi kesalahan jaringan saat mengunggah Excel",
+    };
   }
 }
 

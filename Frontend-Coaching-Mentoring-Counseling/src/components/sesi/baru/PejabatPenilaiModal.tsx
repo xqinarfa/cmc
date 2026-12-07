@@ -4,11 +4,22 @@ import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { SIKPegawai, searchSikPegawai } from "@/lib/api/sik";
-import {
-  fetchPegawaiByUnitKerja,
-  fetchUnitKerjaList,
-  UnitKerjaItem,
-} from "@/lib/api/organization";
+import { fetchUnitKerjaList, UnitKerjaItem } from "@/lib/api/organization";
+import { isEligibleVerifikator } from "@/lib/authGuard";
+
+function getEselonRank(eselon?: string): number {
+  const norm = (eselon || "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!norm) return 99;
+  if (norm === "i" || norm === "i.a" || norm === "eselon i" || norm.startsWith("eselon i ")) return 1;
+  if (norm === "i.b") return 2;
+  if (norm === "ii" || norm === "ii.a" || norm === "eselon ii") return 3;
+  if (norm === "ii.b") return 4;
+  if (norm === "iii" || norm === "iii.a" || norm === "eselon iii") return 5;
+  if (norm === "iii.b") return 6;
+  if (norm === "iv" || norm === "iv.a" || norm === "eselon iv") return 7;
+  if (norm === "iv.b") return 8;
+  return 50;
+}
 
 interface PejabatPenilaiModalProps {
   isOpen: boolean;
@@ -40,6 +51,8 @@ export default function PejabatPenilaiModal({
   unitKerjaId,
 }: PejabatPenilaiModalProps) {
   const [searchTerm, setSearchTerm] = useState("");
+  const [scopeMode, setScopeMode] = useState<"unit" | "all">("unit");
+  const [usedFallbackAll, setUsedFallbackAll] = useState(false);
   const [pegawaiList, setPegawaiList] = useState<SIKPegawai[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,45 +147,62 @@ export default function PejabatPenilaiModal({
     unitKerjaRefList,
   ]);
 
-  // 3. Load daftar pejabat/pegawai dari unit kerja
+  // 3. Load daftar Pejabat Struktural / Pimpinan yang berhak menjadi Verifikator
   useEffect(() => {
     if (!isOpen) return;
 
     let isMounted = true;
     setLoading(true);
     setError(null);
+    setUsedFallbackAll(false);
 
     const loadData = async () => {
       try {
         let items: SIKPegawai[] = [];
+        let fallbackTriggered = false;
 
-        // Prioritas 1: Melalui ID Unit Kerja
-        if (activeUnitId) {
-          const res = await fetchPegawaiByUnitKerja(activeUnitId, "", 100, 0);
+        // Prioritas 1: Pejabat Struktural / Pimpinan di Unit Kerja aktif
+        if (scopeMode === "unit" && activeUnitNama) {
+          const res = await searchSikPegawai(
+            "",
+            100,
+            0,
+            activeUnitNama,
+            "",
+            "",
+            "",
+            { structuralOnly: true },
+          );
           if (res.items && res.items.length > 0) {
-            items = res.items;
+            items = res.items.filter((p) => isEligibleVerifikator(p));
           }
         }
 
-        // Prioritas 2: Melalui nama Unit Kerja via searchSikPegawai
-        if (items.length === 0 && activeUnitNama) {
-          const res = await searchSikPegawai("", 100, 0, activeUnitNama);
-          if (res.items && res.items.length > 0) {
-            items = res.items;
-          }
-        }
-
-        // Prioritas 3: Fallback ke seluruh pegawai jika masih kosong
+        // Prioritas 2: Semua Pejabat Struktural / Pimpinan Kemenhub jika mode "all" atau unit kosong
         if (items.length === 0) {
-          const res = await searchSikPegawai("", 100, 0);
+          if (scopeMode === "unit" && activeUnitNama) {
+            fallbackTriggered = true;
+          }
+          const res = await searchSikPegawai("", 100, 0, "", "", "", "", {
+            structuralOnly: true,
+          });
           if (res.items) {
-            items = res.items;
+            items = res.items.filter((p) => isEligibleVerifikator(p));
           }
         }
 
         if (isMounted) {
-          // Urutkan: Pimpinan/Kepala & Eselon terlebih dahulu, lalu nama
+          setUsedFallbackAll(fallbackTriggered);
+          // Urutkan: Rekomendasi SIK -> Eselon tertinggi -> Pimpinan/Kepala -> Nama
           const sorted = [...items].sort((a, b) => {
+            const isRecA = sikRecommendedNip && a.nip === sikRecommendedNip ? 1 : 0;
+            const isRecB = sikRecommendedNip && b.nip === sikRecommendedNip ? 1 : 0;
+            if (isRecA !== isRecB) return isRecB - isRecA;
+
+            const rankA = getEselonRank(a.eselon);
+            const rankB = getEselonRank(b.eselon);
+            if (rankA !== rankB) return rankA - rankB;
+
             const isKepalaA = (a.jabatan || "").toLowerCase().includes("kepala")
               ? 1
               : 0;
@@ -187,7 +217,7 @@ export default function PejabatPenilaiModal({
       } catch (err: any) {
         if (isMounted) {
           setError(
-            "Gagal memuat data pejabat penilai dari SIK: " +
+            "Gagal memuat data pejabat struktural / pimpinan dari SIK: " +
               (err.message || err),
           );
         }
@@ -203,7 +233,7 @@ export default function PejabatPenilaiModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, activeUnitId, activeUnitNama]);
+  }, [isOpen, activeUnitId, activeUnitNama, scopeMode, sikRecommendedNip]);
 
   // Format display nama lengkap dengan gelar akademik
   const formatFullName = (p: SIKPegawai) => {
@@ -221,20 +251,24 @@ export default function PejabatPenilaiModal({
       .toUpperCase();
   };
 
-  // Filter pencarian lokal
+  // Filter pencarian lokal (tetap pastikan hanya Pejabat Struktural / Pimpinan)
   const filteredList = useMemo(() => {
-    if (!searchTerm.trim()) return pegawaiList;
+    const eligible = pegawaiList.filter((p) => isEligibleVerifikator(p));
+    if (!searchTerm.trim()) return eligible;
     const term = searchTerm.toLowerCase().trim();
-    return pegawaiList.filter(
+    return eligible.filter(
       (p) =>
         p.nama.toLowerCase().includes(term) ||
         p.nip.toLowerCase().includes(term) ||
         (p.jabatan && p.jabatan.toLowerCase().includes(term)) ||
+        (p.eselon && p.eselon.toLowerCase().includes(term)) ||
+        (p.unit_kerja && p.unit_kerja.toLowerCase().includes(term)) ||
         (p.sub_unit_kerja && p.sub_unit_kerja.toLowerCase().includes(term)),
     );
   }, [pegawaiList, searchTerm]);
 
   const handleSelect = (p: SIKPegawai) => {
+    if (!isEligibleVerifikator(p)) return;
     onSelectPejabat({
       nama: formatFullName(p),
       jabatan: p.jabatan || "Pejabat Penilai / Pimpinan",
@@ -287,18 +321,20 @@ export default function PejabatPenilaiModal({
                     Sistem Kepegawaian SIK Kemenhub
                   </span>
                   <h3 className="text-xl font-bold tracking-tight text-white">
-                    Pilih Pejabat Penilai / Atasan SIK
+                    Pilih Verifikator
                   </h3>
                 </div>
               </div>
               <p className="text-slate-200 text-xs leading-relaxed max-w-lg">
-                Verifikator sesi pendampingan sesuai penetapan SKP di lingkungan
-                Kementerian Perhubungan.
+                Hanya <strong>Pejabat Struktural</strong> atau{" "}
+                <strong>Pimpinan</strong> yang dapat dipilih sebagai Verifikator
+                sesi pendampingan sesuai penetapan SKP di lingkungan Kementerian
+                Perhubungan.
               </p>
             </div>
 
-            {/* Search Input */}
-            <div className="p-6 pb-3">
+            {/* Search Input & Scope Filter */}
+            <div className="p-6 pb-3 space-y-2.5">
               <div className="relative">
                 <svg
                   className="size-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -315,7 +351,7 @@ export default function PejabatPenilaiModal({
                 </svg>
                 <input
                   type="text"
-                  placeholder="Cari nama, NIP, atau jabatan pejabat penilai di unit kerja ini..."
+                  placeholder="Cari nama, NIP, eselon, atau jabatan pejabat struktural / pimpinan..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-[8px] text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] focus:bg-white transition-all"
@@ -323,12 +359,46 @@ export default function PejabatPenilaiModal({
                 />
                 {searchTerm && (
                   <button
+                    type="button"
                     onClick={() => setSearchTerm("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer p-1"
                   >
                     ✕
                   </button>
                 )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="inline-flex items-center rounded-[7px] bg-slate-100 p-0.5 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setScopeMode("unit")}
+                    className={`px-2.5 py-1 rounded-[5px] text-[11px] font-semibold transition-all cursor-pointer ${
+                      scopeMode === "unit"
+                        ? "bg-white text-[#0a2540] shadow-2xs"
+                        : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    Unit Kerja Saya
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScopeMode("all")}
+                    className={`px-2.5 py-1 rounded-[5px] text-[11px] font-semibold transition-all cursor-pointer ${
+                      scopeMode === "all"
+                        ? "bg-white text-[#0a2540] shadow-2xs"
+                        : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    Semua Unit Kerja
+                  </button>
+                </div>
+
+                <span className="text-[11px] text-slate-500 font-medium">
+                  {loading
+                    ? "Memuat pejabat struktural..."
+                    : `${filteredList.length} Pejabat Struktural / Pimpinan${usedFallbackAll ? " (Lintas Unit)" : ""}`}
+                </span>
               </div>
             </div>
 
@@ -338,7 +408,8 @@ export default function PejabatPenilaiModal({
                 <div className="py-12 text-center text-slate-500">
                   <div className="inline-block size-8 border-3 border-[#0a2540] border-t-transparent rounded-full animate-spin mb-3"></div>
                   <p className="text-xs font-medium">
-                    Memuat data pejabat penilai dari SIK {activeUnitNama}...
+                    Memuat data pejabat struktural / pimpinan dari SIK{" "}
+                    {scopeMode === "unit" ? activeUnitNama : "Kemenhub"}...
                   </p>
                 </div>
               ) : error ? (
@@ -351,12 +422,18 @@ export default function PejabatPenilaiModal({
                     🔍
                   </div>
                   <p className="text-xs font-medium text-slate-600">
-                    Tidak ada pejabat yang cocok di unit kerja ini
+                    Tidak ada Pejabat Struktural / Pimpinan yang cocok
                   </p>
                   <p className="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">
-                    Pastikan nama atau jabatan yang dicari sesuai dengan data
+                    Hanya Pejabat Struktural atau Pimpinan yang dapat dipilih
+                    sebagai Verifikator. Pastikan nama atau jabatan sesuai data
                     SIK di{" "}
-                    <strong>{activeUnitNama || "Unit Kerja Anda"}</strong>.
+                    <strong>
+                      {scopeMode === "unit"
+                        ? activeUnitNama || "Unit Kerja Anda"
+                        : "Kementerian Perhubungan"}
+                    </strong>
+                    .
                   </p>
                 </div>
               ) : (
@@ -370,7 +447,13 @@ export default function PejabatPenilaiModal({
                   const isPimpinan =
                     (p.jabatan || "").toLowerCase().includes("kepala") ||
                     (p.jabatan || "").toLowerCase().includes("direktur") ||
-                    (p.jabatan || "").toLowerCase().includes("sekretaris");
+                    (p.jabatan || "").toLowerCase().includes("sekretaris") ||
+                    (p.jabatan || "").toLowerCase().includes("pimpinan");
+                  const cleanEselon = (p.eselon || "").trim();
+                  const showEselonBadge =
+                    cleanEselon !== "" &&
+                    cleanEselon !== "-" &&
+                    !cleanEselon.toLowerCase().includes("non");
 
                   return (
                     <div
@@ -404,6 +487,13 @@ export default function PejabatPenilaiModal({
                             {isPimpinan && (
                               <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-semibold bg-amber-50 text-amber-900 border border-amber-200 shrink-0">
                                 Pimpinan
+                              </span>
+                            )}
+                            {showEselonBadge && (
+                              <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-semibold bg-sky-50 text-sky-900 border border-sky-200 shrink-0">
+                                {cleanEselon.toLowerCase().startsWith("eselon")
+                                  ? cleanEselon
+                                  : `Eselon ${cleanEselon}`}
                               </span>
                             )}
                           </div>
@@ -470,6 +560,6 @@ export default function PejabatPenilaiModal({
         </div>
       )}
     </AnimatePresence>,
-    document.body
+    document.body,
   );
 }

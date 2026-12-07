@@ -1,7 +1,7 @@
 "use client";
 
 interface SesiBaruSidebarProps {
-  currentStep: 1 | 2 | 3;
+  currentStep: 1 | 2;
 }
 
 export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
@@ -71,7 +71,7 @@ export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
           <div className="flex items-start gap-3">
             <div
               className={`size-[22px] rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
-                currentStep < 3
+                currentStep === 1
                   ? "bg-[#0a2540] text-white"
                   : "bg-[#f1f4f8] text-[#64748b]"
               }`}
@@ -80,7 +80,7 @@ export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
             </div>
             <span
               className={`text-[12.5px] leading-[18.75px] transition-colors ${
-                currentStep < 3
+                currentStep === 1
                   ? "font-medium text-[#0f172a]"
                   : "text-[#334155]"
               }`}
@@ -93,7 +93,7 @@ export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
           <div className="flex items-start gap-3">
             <div
               className={`size-[22px] rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
-                currentStep === 3
+                currentStep === 2
                   ? "bg-[#0a2540] text-white"
                   : "bg-[#f1f4f8] text-[#64748b]"
               }`}
@@ -102,7 +102,7 @@ export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
             </div>
             <span
               className={`text-[12.5px] leading-[18.75px] transition-colors ${
-                currentStep === 3
+                currentStep === 2
                   ? "font-medium text-[#0f172a]"
                   : "text-[#334155]"
               }`}

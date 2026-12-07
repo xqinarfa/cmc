@@ -205,14 +205,20 @@ export default function SesiDetailPage() {
     try {
       await updateSessionStatus(
         sessionId,
-        "completed",
-        "Sesi diselesaikan oleh peserta",
+        "pending",
+        "Sesi ditandai selesai oleh Coach/Mentor/Consultant dan diajukan ke Verifikator",
       );
       setShowFinishModal(false);
-      showToast("Sesi berhasil ditandai selesai! Terima kasih.");
+      showToast(
+        "Sesi ditandai selesai dan dikirim ke Verifikator untuk persetujuan & penerbitan sertifikat!",
+      );
       loadDefaultSession();
-    } catch {
-      showToast("Gagal menyelesaikan sesi. Silakan coba lagi.");
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyelesaikan sesi. Silakan coba lagi.",
+      );
     }
   };
 
@@ -269,7 +275,11 @@ export default function SesiDetailPage() {
       <AppNavbar />
 
       {/* 1. HERO HEADER */}
-      <SesiDetailHero />
+      <SesiDetailHero
+        showActions={!loading && !error}
+        category={session?.type === "mentoring" ? "Mentoring" : "Coaching"}
+        sessionFormat={session?.session_format || "1-on-1"}
+      />
 
       {/* 2. MAIN CONTENT */}
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -326,6 +336,7 @@ export default function SesiDetailPage() {
                   session?.topic ||
                   "Penguatan Kepemimpinan Pelayanan Publik"
                 }
+                description={session?.objective || undefined}
                 category={
                   session?.type === "mentoring" ? "Mentoring" : "Coaching"
                 }

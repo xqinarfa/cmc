@@ -9,11 +9,29 @@ interface MeetingDetailModalProps {
   meeting: Meeting | null;
   onClose: () => void;
   sessionId?: string;
+  isParticipant?: boolean;
+  isAdmin?: boolean;
+  currentUserNip?: string;
+  canEditMeeting?: boolean;
+  onDeleteReport?: (meeting: Meeting, targetNip?: string) => void | Promise<void>;
 }
 
-export function MeetingDetailModal({ meeting, onClose, sessionId }: MeetingDetailModalProps) {
+export function MeetingDetailModal({
+  meeting,
+  onClose,
+  sessionId,
+  isParticipant = false,
+  isAdmin = false,
+  currentUserNip,
+  canEditMeeting = true,
+  onDeleteReport,
+}: MeetingDetailModalProps) {
   const router = useRouter();
   const [selectedTabIdx, setSelectedTabIdx] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const normalizeNip = (v?: string) =>
+    v ? String(v).trim().replace(/\s+/g, "").toLowerCase() : "";
 
   const participantNotes = meeting?.participantNotes || [];
   const hasMultipleParticipants = participantNotes.length > 1;
@@ -21,6 +39,13 @@ export function MeetingDetailModal({ meeting, onClose, sessionId }: MeetingDetai
     hasMultipleParticipants && participantNotes[selectedTabIdx]
       ? participantNotes[selectedTabIdx]
       : null;
+
+  const isOwnParticipantTab = Boolean(
+    isParticipant &&
+      activeParticipant &&
+      currentUserNip &&
+      normalizeNip(activeParticipant.nip) === normalizeNip(currentUserNip),
+  );
 
   const currentTopicSummary = activeParticipant
     ? activeParticipant.pembahasan || activeParticipant.tujuan
@@ -148,20 +173,32 @@ export function MeetingDetailModal({ meeting, onClose, sessionId }: MeetingDetai
                   <p>
                     <strong>{activeParticipant.nama}</strong> belum menambahkan catatan pelaksanaan untuk Pertemuan #{meeting.number}.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      router.push(
-                        sessionId
-                          ? `/sesi/detail/catat?sessionId=${sessionId}&pertemuan=${meeting.number}&meetingId=${meeting.id}`
-                          : `/sesi/detail/catat?pertemuan=${meeting.number}&meetingId=${meeting.id}`
-                      );
-                    }}
-                    className="self-start px-3 py-1.5 rounded-md bg-[#0a2540] text-white font-semibold text-xs hover:bg-[#13396b] cursor-pointer"
-                  >
-                    + Catat untuk {activeParticipant.nama.split(" ")[0]}
-                  </button>
+                  {(isOwnParticipantTab && canEditMeeting) || isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        const targetParam =
+                          isAdmin && activeParticipant?.nip
+                            ? `&targetNip=${encodeURIComponent(activeParticipant.nip)}`
+                            : "";
+                        router.push(
+                          sessionId
+                            ? `/sesi/detail/catat?sessionId=${sessionId}&pertemuan=${meeting.number}&meetingId=${meeting.id}${targetParam}`
+                            : `/sesi/detail/catat?pertemuan=${meeting.number}&meetingId=${meeting.id}${targetParam}`
+                        );
+                      }}
+                      className="self-start px-3 py-1.5 rounded-md bg-[#0a2540] text-white font-semibold text-xs hover:bg-[#13396b] cursor-pointer"
+                    >
+                      {isAdmin && !isOwnParticipantTab
+                        ? `Edit Laporan ${activeParticipant.nama.split(" ")[0]} (Admin)`
+                        : "+ Isi Catatan Anda"}
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-amber-800/90">
+                      Setiap peserta hanya dapat mengisi laporan pertemuan miliknya sendiri.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <>
@@ -200,35 +237,99 @@ export function MeetingDetailModal({ meeting, onClose, sessionId }: MeetingDetai
 
               {meeting.status === "pending" && !hasMultipleParticipants && (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
-                  Pertemuan ini belum memiliki catatan pelaksanaan. Anda dapat mengisi formulir
-                  catat pertemuan untuk mengklaim JP.
+                  {isParticipant
+                    ? "Pertemuan ini belum memiliki catatan pelaksanaan. Anda dapat mengisi formulir catat pertemuan untuk mengklaim JP."
+                    : "Peserta belum mengisi laporan pelaksanaan untuk pertemuan ini."}
                 </div>
               )}
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  onClose();
+                }}
                 className="h-9 px-4 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
               >
                 Tutup
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push(
-                    sessionId
-                      ? `/sesi/detail/catat?sessionId=${sessionId}&pertemuan=${meeting.number}&meetingId=${meeting.id}`
-                      : `/sesi/detail/catat?pertemuan=${meeting.number}&meetingId=${meeting.id}`
-                  );
-                }}
-                className="h-9 px-4 rounded-lg bg-[#0a2540] text-white text-xs font-semibold hover:bg-[#13396b] cursor-pointer"
-              >
-                Formulir Catat Pertemuan
-              </button>
+
+              {onDeleteReport &&
+                ((isParticipant &&
+                  canEditMeeting &&
+                  meeting.currentUserCompleted &&
+                  (!hasMultipleParticipants || isOwnParticipantTab)) ||
+                  (isAdmin &&
+                    (activeParticipant
+                      ? activeParticipant.isCompleted
+                      : meeting.status === "lengkap"))) &&
+                (confirmDelete ? (
+                  <span className="h-9 px-3 rounded-lg bg-red-50 border border-red-200 text-[#b42318] text-xs font-medium inline-flex items-center gap-2">
+                    <span>Hapus laporan?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDelete(false);
+                        const nipArg = isAdmin
+                          ? activeParticipant?.nip ||
+                            meeting.participantNotes?.[0]?.nip
+                          : undefined;
+                        void onDeleteReport(meeting, nipArg);
+                      }}
+                      className="font-bold underline cursor-pointer"
+                    >
+                      Ya
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="text-slate-600 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="h-9 px-3.5 rounded-lg bg-white border border-red-200 text-[#b42318] text-xs font-semibold hover:bg-red-50 cursor-pointer"
+                  >
+                    Hapus Laporan
+                  </button>
+                ))}
+
+              {((isParticipant && canEditMeeting) || isAdmin) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    onClose();
+                    const targetParam =
+                      isAdmin && activeParticipant?.nip
+                        ? `&targetNip=${encodeURIComponent(activeParticipant.nip)}`
+                        : "";
+                    router.push(
+                      sessionId
+                        ? `/sesi/detail/catat?sessionId=${sessionId}&pertemuan=${meeting.number}&meetingId=${meeting.id}${targetParam}`
+                        : `/sesi/detail/catat?pertemuan=${meeting.number}&meetingId=${meeting.id}${targetParam}`
+                    );
+                  }}
+                  className="h-9 px-4 rounded-lg bg-[#0a2540] text-white text-xs font-semibold hover:bg-[#13396b] cursor-pointer"
+                >
+                  {isAdmin
+                    ? activeParticipant
+                      ? `Edit Laporan ${activeParticipant.nama.split(" ")[0]} (Admin)`
+                      : "Edit Laporan Peserta (Admin)"
+                    : hasMultipleParticipants
+                      ? "Isi / Ubah Laporan Anda"
+                      : meeting.currentUserCompleted
+                        ? "Ubah Laporan Anda"
+                        : "Formulir Catat Pertemuan"}
+                </button>
+              )}
             </div>
           </motion.div>
         </motion.div>

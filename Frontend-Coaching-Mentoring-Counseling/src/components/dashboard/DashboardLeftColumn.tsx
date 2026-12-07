@@ -28,7 +28,9 @@ export function DashboardLeftColumn({
   jpSummary: initialSummary,
 }: DashboardLeftColumnProps) {
   const router = useRouter();
-  const [loadedSessions, setLoadedSessions] = useState<any[]>(initialSessions || []);
+  const [loadedSessions, setLoadedSessions] = useState<any[]>(
+    initialSessions || [],
+  );
 
   useEffect(() => {
     if (initialSessions && initialSessions.length > 0) {
@@ -58,9 +60,11 @@ export function DashboardLeftColumn({
   const pendingSessionWithToken = loadedSessions.find(
     (s: any) =>
       s.token &&
-      (s.status === "pending" ||
+      (s.status === "awaiting_practitioner" ||
+        s.status === "pending" ||
         s.status === "menunggu_konfirmasi" ||
         s.status === "dikembalikan" ||
+        s.status === "confirmed" ||
         s.status === "active" ||
         s.status === "berlangsung"),
   );
@@ -73,9 +77,9 @@ export function DashboardLeftColumn({
     pendingSessionWithToken?.category === "Mentoring"
       ? "Mentoring"
       : pendingSessionWithToken?.type === "counseling" ||
-        pendingSessionWithToken?.category === "Counseling"
-      ? "Konseling"
-      : "Coaching";
+          pendingSessionWithToken?.category === "Counseling"
+        ? "Konseling"
+        : "Coaching";
 
   const mentorName =
     pendingSessionWithToken?.mentor ||
@@ -158,8 +162,8 @@ export function DashboardLeftColumn({
                 <strong className="text-cyan-300 font-semibold">
                   {summary.sisaJp} JP
                 </strong>{" "}
-                lagi sebelum akhir periode untuk mempertahankan indeks kompetensi
-                predikat <em>Sangat Baik</em>.
+                lagi sebelum akhir periode untuk mempertahankan indeks
+                kompetensi predikat <em>Sangat Baik</em>.
               </>
             ) : (
               <>
@@ -180,7 +184,9 @@ export function DashboardLeftColumn({
           onClick={onOpenBreakdownModal}
           className="inline-flex items-center gap-2 text-[12.5px] font-bold text-white hover:text-cyan-200 transition-colors pt-3 cursor-pointer group focus-visible:ring-2 focus-visible:ring-cyan-300 outline-none w-fit"
         >
-          <span>Lihat rincian per kategori ({summary.totalJp}/{summary.targetJp} JP)</span>
+          <span>
+            Lihat rincian per kategori ({summary.totalJp}/{summary.targetJp} JP)
+          </span>
           <div className="size-5 rounded-full bg-white/15 group-hover:bg-white/25 flex items-center justify-center border border-white/20 transition-all">
             <svg
               className="w-2.5 h-2.5"
@@ -189,7 +195,11 @@ export function DashboardLeftColumn({
               stroke="currentColor"
               strokeWidth="2.5"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
             </svg>
           </div>
         </motion.button>
@@ -231,21 +241,55 @@ export function DashboardLeftColumn({
 
         <p className="text-[12.5px] text-slate-600 leading-snug">
           {hasPending ? (
-            <>
-              Sesi{" "}
-              <strong className="font-semibold text-slate-900">
-                {sessionTypeLabel}
-              </strong>{" "}
-              menunggu konfirmasi token dari{" "}
-              {sessionTypeLabel.toLowerCase() === "mentoring" ? "mentor" : "coach"}{" "}
-              <strong className="font-semibold text-slate-900">
-                {mentorName}
-              </strong>
-              .
-            </>
+            pendingSessionWithToken?.status === "pending" ? (
+              <>
+                Sesi{" "}
+                <strong className="font-semibold text-slate-900">
+                  {sessionTypeLabel}
+                </strong>{" "}
+                menunggu verifikasi Verifikator untuk penerbitan sertifikat.
+              </>
+            ) : pendingSessionWithToken?.status === "confirmed" ||
+              pendingSessionWithToken?.status === "berlangsung" ||
+              pendingSessionWithToken?.status === "active" ? (
+              <>
+                Sesi{" "}
+                <strong className="font-semibold text-slate-900">
+                  {sessionTypeLabel}
+                </strong>{" "}
+                sedang berlangsung bersama{" "}
+                {sessionTypeLabel.toLowerCase() === "mentoring"
+                  ? "Mentor"
+                  : sessionTypeLabel.toLowerCase() === "konseling"
+                    ? "Consultant"
+                    : "Coach"}{" "}
+                <strong className="font-semibold text-slate-900">
+                  {mentorName}
+                </strong>
+                .
+              </>
+            ) : (
+              <>
+                Sesi{" "}
+                <strong className="font-semibold text-slate-900">
+                  {sessionTypeLabel}
+                </strong>{" "}
+                menunggu verifikasi kesediaan dari{" "}
+                {sessionTypeLabel.toLowerCase() === "mentoring"
+                  ? "Mentor"
+                  : sessionTypeLabel.toLowerCase() === "konseling"
+                    ? "Consultant"
+                    : "Coach"}{" "}
+                <strong className="font-semibold text-slate-900">
+                  {mentorName}
+                </strong>
+                .
+              </>
+            )
           ) : (
             <>
-              Token pairing digunakan untuk mencatatkan dan memvalidasi sesi Coaching atau Mentoring ke pangkalan data SIASN.
+              Token pairing digunakan untuk mencatatkan dan memvalidasi sesi
+              Coaching atau Mentoring ke pangkalan data SIASN.
             </>
           )}
         </p>
@@ -340,7 +384,11 @@ export function DashboardLeftColumn({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="size-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
-              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <svg
+                className="w-3.5 h-3.5"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
             </div>
@@ -348,7 +396,9 @@ export function DashboardLeftColumn({
               Program Rekomendasi
             </h4>
           </div>
-          <span className="text-[11px] text-slate-400 font-medium">BPSDM 2026</span>
+          <span className="text-[11px] text-slate-400 font-medium">
+            BPSDM 2026
+          </span>
         </div>
 
         <div className="flex flex-col gap-2.5 py-1 text-[12.5px] text-slate-700">

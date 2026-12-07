@@ -25,16 +25,16 @@ import (
 )
 
 type RouterConfig struct {
-	Config             *config.Config
-	JWTService         authdomain.JWTService
-	BlacklistRepo      authdomain.TokenBlacklistRepository
-	HealthHandler      *healthdelivery.HealthHandler
-	AuthHandler        *authdelivery.AuthHandler
-	UserHandler        *userdelivery.UserHandler
-	SessionHandler     *sessiondelivery.SessionHandler
-	SIKHandler         *sikdelivery.SIKHandler
-	SatuanKerjaHandler *satkerdelivery.SatuanKerjaHandler
-	UnitKerjaHandler   *unitdelivery.UnitKerjaHandler
+	Config              *config.Config
+	JWTService          authdomain.JWTService
+	BlacklistRepo       authdomain.TokenBlacklistRepository
+	HealthHandler       *healthdelivery.HealthHandler
+	AuthHandler         *authdelivery.AuthHandler
+	UserHandler         *userdelivery.UserHandler
+	SessionHandler      *sessiondelivery.SessionHandler
+	SIKHandler          *sikdelivery.SIKHandler
+	SatuanKerjaHandler  *satkerdelivery.SatuanKerjaHandler
+	UnitKerjaHandler    *unitdelivery.UnitKerjaHandler
 	SubUnitKerjaHandler *subdelivery.SubUnitKerjaHandler
 }
 
@@ -86,6 +86,9 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 	// Swagger Documentation UI
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
+	// Uploaded practitioner certificates & static files
+	router.Static("/uploads", "./uploads")
+
 	// Direct /auth alias routes (compatible with KMS API contract)
 	directAuthGroup := router.Group("/auth")
 	{
@@ -125,9 +128,18 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 				sikGroup.GET("/pegawai/:nip/role", cfg.SIKHandler.GetRoleByNIP)
 				sikGroup.POST("/pegawai/:nip/role", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.UpdateRoleByNIP)
 				sikGroup.PUT("/pegawai/:nip/role", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.UpdateRoleByNIP)
+				sikGroup.GET("/pegawai/:nip/practitioner", cfg.SIKHandler.GetPractitionerByNIP)
+				sikGroup.POST("/pegawai/:nip/practitioner", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.UpdatePractitionerByNIP)
+				sikGroup.PUT("/pegawai/:nip/practitioner", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.UpdatePractitionerByNIP)
+				sikGroup.POST("/pegawai/:nip/certificates", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.UploadPractitionerCertificate)
+				sikGroup.DELETE("/pegawai/:nip/certificates/:certId", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.DeletePractitionerCertificate)
+				sikGroup.GET("/practitioners/import-template", cfg.SIKHandler.DownloadPractitionerImportTemplate)
+				sikGroup.POST("/practitioners/import-excel", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.ImportPractitionersExcel)
 				sikGroup.POST("/pegawai/:nip/reset-password", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.ResetPassword)
 				sikGroup.POST("/reset-password", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.ResetPassword)
 				sikGroup.GET("/pegawai", cfg.SIKHandler.ListOrSearch)
+				sikGroup.POST("/pegawai/lookup", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.LookupPegawaiSIK)
+				sikGroup.POST("/pegawai/sync", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.SIKHandler.SyncPegawaiIndividual)
 				sikGroup.GET("/referensi", cfg.SIKHandler.GetReferensi)
 				sikGroup.POST("/sync", cfg.SIKHandler.SyncMaster)
 				sikGroup.GET("/sync-history", cfg.SIKHandler.ListSyncHistory)
@@ -168,9 +180,18 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 			}
 		}
 
-		// User SIK Synchronization (supports both authenticated user sync and public/system master sync)
+		// User SIK Synchronization & Available Practitioners listing
 		if cfg.UserHandler != nil {
 			v1Group.POST("/users/sync-sik", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.UserHandler.SyncSIK)
+			v1Group.GET("/practitioners/available", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.UserHandler.ListAvailablePractitioners)
+		}
+
+		// Real-Time WebSocket Endpoints (supports Authorization Bearer header or ?token= for browser WebSocket)
+		if cfg.SessionHandler != nil {
+			v1Group.GET("/sessions/:id/chat/ws", middleware.AuthOrQueryToken(cfg.JWTService, cfg.BlacklistRepo), cfg.SessionHandler.WebSocketChat)
+			v1Group.GET("/notifications/ws", middleware.AuthOrQueryToken(cfg.JWTService, cfg.BlacklistRepo), cfg.SessionHandler.WebSocketNotifications)
+			// Public Barcode / QR Certificate Verification & Scan Tracking Endpoint
+			v1Group.GET("/certificates/verify/:code", cfg.SessionHandler.VerifyCertificate)
 		}
 
 		// Authenticated Routes
@@ -185,6 +206,10 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 			userGroup := authenticated.Group("/users")
 			{
 				userGroup.GET("/me", cfg.UserHandler.Me)
+				userGroup.PUT("/me", cfg.UserHandler.UpdateMe)
+				userGroup.PATCH("/me", cfg.UserHandler.UpdateMe)
+				userGroup.PUT("/me/availability", cfg.UserHandler.UpdateMyAvailability)
+				userGroup.PATCH("/me/availability", cfg.UserHandler.UpdateMyAvailability)
 				userGroup.GET("/practitioners", cfg.UserHandler.ListPractitioners)
 			}
 
@@ -196,13 +221,28 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 			// Backward compatibility alias for /api/v1/auth/me
 			authenticated.GET("/auth/me", cfg.UserHandler.Me)
 
+			// Module Certificates (Unique Per-Participant Certificates)
+			authenticated.GET("/certificates", cfg.SessionHandler.ListMyCertificates)
+
+			// Module Notifications & User Activity Log (Persistent + Real-Time WebSocket)
+			notifGroup := authenticated.Group("/notifications")
+			{
+				notifGroup.GET("", cfg.SessionHandler.ListNotifications)
+				notifGroup.POST("/:id/read", cfg.SessionHandler.MarkNotificationRead)
+				notifGroup.POST("/read-all", cfg.SessionHandler.MarkAllNotificationsRead)
+				notifGroup.GET("/activities", cfg.SessionHandler.ListUserActivities)
+			}
+
 			// Module Session
 			sessionsGroup := authenticated.Group("/sessions")
 			{
 				sessionsGroup.POST("", middleware.RequireRoles(userdomain.RolePegawai, userdomain.RoleAdmin, userdomain.RoleSuperAdmin), cfg.SessionHandler.BookSession)
 				sessionsGroup.GET("", cfg.SessionHandler.ListSessions)
 				sessionsGroup.GET("/:id", cfg.SessionHandler.GetSession)
+				sessionsGroup.PUT("/:id", cfg.SessionHandler.UpdateSession)
+				sessionsGroup.PATCH("/:id", cfg.SessionHandler.UpdateSession)
 				sessionsGroup.PATCH("/:id/status", cfg.SessionHandler.UpdateStatus)
+				sessionsGroup.POST("/:id/hasil-coaching", cfg.SessionHandler.SubmitHasilCoaching)
 				sessionsGroup.POST("/:id/meetings", cfg.SessionHandler.AddMeeting)
 				sessionsGroup.PUT("/:id/meetings/:meetingId", cfg.SessionHandler.UpdateMeeting)
 				sessionsGroup.PATCH("/:id/meetings/:meetingId", cfg.SessionHandler.UpdateMeeting)
@@ -212,13 +252,35 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 				// Child: session_peserta
 				sessionsGroup.GET("/:id/peserta", cfg.SessionHandler.ListPeserta)
 				sessionsGroup.POST("/:id/peserta", cfg.SessionHandler.AddPeserta)
+				sessionsGroup.PUT("/:id/moderator", cfg.SessionHandler.SetModerator)
+				sessionsGroup.PATCH("/:id/moderator", cfg.SessionHandler.SetModerator)
 
 				// Child: session_pertemuan
 				sessionsGroup.GET("/:id/pertemuan", cfg.SessionHandler.ListPertemuan)
 				sessionsGroup.GET("/:id/pertemuan/:pertemuanId/catatan", cfg.SessionHandler.ListCatatanPertemuan)
+				sessionsGroup.DELETE("/:id/pertemuan/:pertemuanId/catatan", cfg.SessionHandler.DeleteCatatanPertemuan)
 
 				// Child: session_pertemuan_peserta_catatan
 				sessionsGroup.POST("/:id/catatan", cfg.SessionHandler.SaveCatatanPertemuan)
+
+				// Child: session_activity_logs (Audit & Tracking)
+				sessionsGroup.GET("/:id/activities", cfg.SessionHandler.ListActivityLogs)
+
+				// Child: session_certificates (Unique Per-Participant Certificates)
+				sessionsGroup.GET("/:id/certificates", cfg.SessionHandler.ListSessionCertificates)
+
+				// Child: session_chat_messages (Real-Time Diskusi / Live Chat + Read Receipts + Dokumen/Media/Polling/Pin/Star)
+				sessionsGroup.GET("/:id/chat", cfg.SessionHandler.ListChatMessages)
+				sessionsGroup.POST("/:id/chat", cfg.SessionHandler.SendChatMessage)
+				sessionsGroup.POST("/:id/chat/upload", cfg.SessionHandler.UploadChatAttachment)
+				sessionsGroup.PUT("/:id/chat/:messageId", cfg.SessionHandler.UpdateChatMessage)
+				sessionsGroup.PATCH("/:id/chat/:messageId", cfg.SessionHandler.UpdateChatMessage)
+				sessionsGroup.DELETE("/:id/chat/:messageId", cfg.SessionHandler.DeleteChatMessage)
+				sessionsGroup.POST("/:id/chat/:messageId/pin", cfg.SessionHandler.TogglePinChatMessage)
+				sessionsGroup.POST("/:id/chat/:messageId/star", cfg.SessionHandler.ToggleStarChatMessage)
+				sessionsGroup.POST("/:id/chat/:messageId/vote", cfg.SessionHandler.VoteChatPoll)
+				sessionsGroup.POST("/:id/chat/read", cfg.SessionHandler.MarkChatRead)
+				sessionsGroup.GET("/:id/chat/stream", cfg.SessionHandler.StreamChat)
 			}
 		}
 	}

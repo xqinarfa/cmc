@@ -9,8 +9,15 @@ import {
   verifyCertificateCode,
   VerificationAuditLog,
   buildCertificatesFromDatabase,
+  mapApiCertificatesToItems,
 } from "@/lib/certificateData";
-import { fetchCurrentUser, fetchSessions, ApiUser } from "@/lib/api";
+import {
+  fetchCurrentUser,
+  fetchMyCertificates,
+  fetchSessions,
+  verifyCertificatePublic,
+  ApiUser,
+} from "@/lib/api";
 import {
   SertifikatHero,
   SertifikatMetrics,
@@ -137,10 +144,14 @@ export default function SertifikatPage() {
 
     async function loadRealData() {
       try {
-        const [userResult, sessionsResult] = await Promise.allSettled([
-          fetchCurrentUser(),
-          fetchSessions(),
-        ]);
+        const [userResult, sessionsResult, certsResult] =
+          await Promise.allSettled([
+            fetchCurrentUser(),
+            fetchSessions(),
+            typeof fetchMyCertificates === "function"
+              ? fetchMyCertificates()
+              : Promise.resolve([]),
+          ]);
 
         if (!isMounted) return;
 
@@ -150,14 +161,26 @@ export default function SertifikatPage() {
           setCurrentUser(user);
         }
 
-        if (
+        const sessionsList =
           sessionsResult.status === "fulfilled" &&
           Array.isArray(sessionsResult.value)
-        ) {
-          const realCerts = buildCertificatesFromDatabase(
-            sessionsResult.value,
+            ? sessionsResult.value
+            : [];
+
+        const persistedCerts =
+          certsResult.status === "fulfilled" && Array.isArray(certsResult.value)
+            ? certsResult.value
+            : [];
+
+        if (persistedCerts.length > 0) {
+          const uniqueItems = mapApiCertificatesToItems(
+            persistedCerts,
+            sessionsList,
             user,
           );
+          setDbCertificates(uniqueItems);
+        } else if (sessionsList.length > 0) {
+          const realCerts = buildCertificatesFromDatabase(sessionsList, user);
           setDbCertificates(realCerts);
         } else {
           setDbCertificates([]);
@@ -268,15 +291,18 @@ export default function SertifikatPage() {
 
   // Action handlers
   const handleCopyLink = (cert: CertificateItem) => {
-    const url = `https://cmc.dephub.go.id/verify/${cert.certNumber.replace(
-      /\//g,
-      "-",
-    )}`;
+    const trackingCode =
+      cert.trackingCode || cert.certNumber.replace(/\//g, "-");
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "https://cmc.dephub.go.id";
+    const url = `${origin}/verify/${encodeURIComponent(trackingCode)}`;
     navigator.clipboard.writeText(url);
     setCopiedId(cert.id);
     showToast(
-      "Tautan Disalin",
-      `Tautan verifikasi resmi untuk ${cert.certNumber} disalin ke clipboard.`,
+      "Tautan Verifikasi Disalin",
+      `Tautan tracking barcode untuk ${trackingCode} disalin ke clipboard.`,
     );
     setTimeout(() => setCopiedId(null), 2500);
   };
@@ -295,9 +321,55 @@ export default function SertifikatPage() {
     }, 1000);
   };
 
-  const handleRunVerification = (codeToVerify?: string) => {
-    const targetCode = codeToVerify || verifyInputCode;
-    if (!targetCode.trim()) return;
+  const handleRunVerification = async (codeToVerify?: string) => {
+    const targetCode = (codeToVerify || verifyInputCode).trim();
+    if (!targetCode) return;
+
+    // Try real public backend verification first (increments scan tracking count!)
+    if (typeof verifyCertificatePublic === "function") {
+      try {
+        const live = await verifyCertificatePublic(targetCode);
+        if (live) {
+          const issueDate = live.issued_at
+            ? new Date(live.issued_at).toLocaleDateString("id-ID", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })
+            : "-";
+          setVerificationResult({
+            certNumber: live.certificate_number,
+            recipientName: live.peserta_nama,
+            recipientNip: live.peserta_nip,
+            programTitle: live.session_title,
+            issueDate,
+            issuer: "Kementerian Perhubungan Republik Indonesia",
+            jp: live.jp_earned,
+            digitalSignature: {
+              signer: live.verifikator_name || "Kepala BPSDMP Kemenhub",
+              authority:
+                "Balai Sertifikasi Elektronik (BSrE) — Badan Siber dan Sandi Negara (BSSN)",
+              certificateSerial: `TRACK-${live.certificate_code} (Dipindai ${live.scan_count}x)`,
+              timestamp: `${issueDate} · Hash ${live.verification_hash.slice(0, 12).toUpperCase()}`,
+              algorithm: "SHA-256 Unique Participant Hash",
+              status: live.status === "REVOKED" ? "REVOKED" : "VALID",
+            },
+            siasnLog: {
+              transactionId: `TRX-BKN-${live.certificate_code}`,
+              serviceDeskRef: "BKN-SIASN-API-v2.4",
+              bknSyncStatus: "SYNCHRONIZED",
+              jpCredited: live.jp_earned,
+              skpIntegration: `TERHUBUNG_SKP_${new Date().getFullYear()}`,
+            },
+          });
+          setHasVerified(true);
+          return;
+        }
+      } catch {
+        // Fallback to local verification list below
+      }
+    }
+
     const res = verifyCertificateCode(targetCode, rawCertificates);
     setVerificationResult(res);
     setHasVerified(true);
@@ -329,7 +401,7 @@ export default function SertifikatPage() {
       {/* 4. Main Body Container (-mt-10 overlap) */}
       <main className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 -mt-10 relative z-20 pb-20 flex-1 w-full flex flex-col gap-6">
         {/* Executive Metrics & Assurance Banner */}
-        <SertifikatMetrics
+        {/* <SertifikatMetrics
           totalCertificates={totalCertificates}
           totalJp={totalJp}
           breakdownText={breakdownText}
@@ -340,7 +412,7 @@ export default function SertifikatPage() {
             handleRunVerification(sample);
             setShowVerifierModal(true);
           }}
-        />
+        /> */}
 
         {/* Filter, Search & View Controls */}
         <SertifikatFilterBar

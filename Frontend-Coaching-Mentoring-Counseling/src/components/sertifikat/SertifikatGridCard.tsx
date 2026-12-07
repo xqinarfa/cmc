@@ -24,6 +24,13 @@ export default function SertifikatGridCard({
 }: SertifikatGridCardProps) {
   const isKumulatif = cert.category === "kumulatif";
   const isCoaching = cert.category === "coaching";
+  const participantName = cert.recipient?.name?.trim() || "Peserta";
+  const participantInitials = participantName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
 
   return (
     <motion.article
@@ -34,8 +41,8 @@ export default function SertifikatGridCard({
         isKumulatif
           ? "md:col-span-2 lg:col-span-3 border-amber-300/80 ring-1 ring-amber-300/30"
           : isCoaching
-          ? "border-slate-200/90 hover:border-blue-300/80"
-          : "border-slate-200/90 hover:border-emerald-300/80"
+            ? "border-slate-200/90 hover:border-blue-300/80"
+            : "border-slate-200/90 hover:border-emerald-300/80"
       }`}
     >
       {/* Plaque Header / Credential Folio Preview */}
@@ -45,8 +52,8 @@ export default function SertifikatGridCard({
           isKumulatif
             ? "bg-gradient-to-br from-[#071d37] via-[#0c2f58] to-[#124174] pb-6"
             : isCoaching
-            ? "bg-gradient-to-br from-[#092244] via-[#0e325d] to-[#124275] pb-5"
-            : "bg-gradient-to-br from-[#04281f] via-[#073c30] to-[#0a5241] pb-5"
+              ? "bg-gradient-to-br from-[#092244] via-[#0e325d] to-[#124275] pb-5"
+              : "bg-gradient-to-br from-[#04281f] via-[#073c30] to-[#0a5241] pb-5"
         }`}
       >
         <div
@@ -68,72 +75,36 @@ export default function SertifikatGridCard({
             backgroundImage: isKumulatif
               ? "radial-gradient(circle, #f59e0b 0%, transparent 70%)"
               : isCoaching
-              ? "radial-gradient(circle, #3b82f6 0%, transparent 70%)"
-              : "radial-gradient(circle, #10b981 0%, transparent 70%)",
+                ? "radial-gradient(circle, #3b82f6 0%, transparent 70%)"
+                : "radial-gradient(circle, #10b981 0%, transparent 70%)",
           }}
         />
 
         <div className="absolute inset-2 border border-white/10 rounded-xl pointer-events-none" />
-
-        {/* Plaque Header: Seal, Clean Category Text, JP Badge */}
-        <div className="relative z-10 flex items-center justify-between gap-3 mb-2.5">
-          <div className="flex items-center gap-2">
-            <div
-              className={`size-7 rounded-lg flex items-center justify-center font-bold text-[10px] tracking-widest shadow-2xs border ${
-                isKumulatif
-                  ? "bg-amber-400 text-[#0a2244] border-amber-300 font-extrabold"
-                  : isCoaching
-                  ? "bg-blue-600 text-white border-blue-400/40"
-                  : "bg-emerald-600 text-white border-emerald-400/40"
-              }`}
-            >
-              CMC
-            </div>
-
-            <span
-              className={`text-[11px] font-bold tracking-wider uppercase ${
-                isKumulatif
-                  ? "text-amber-300"
-                  : isCoaching
-                  ? "text-blue-200"
-                  : "text-emerald-200"
-              }`}
-            >
-              {cert.categoryLabel}
-            </span>
-          </div>
-
-          <div
-            className={`px-2.5 py-1 rounded-md text-xs font-extrabold flex items-center gap-1 ${
-              isKumulatif
-                ? "bg-amber-400 text-slate-950 font-black"
-                : "bg-white/20 text-white backdrop-blur-xs"
-            }`}
-          >
-            <span>{cert.jp} JP</span>
-          </div>
-        </div>
-
-        {/* Serial Number & BSrE Status */}
-        <div className="relative z-10 flex items-center gap-2 mb-2 text-[11px]">
-          <span className="font-mono text-white/75 font-medium tracking-wide">
-            {cert.certNumber}
-          </span>
-          <span className="text-white/40">·</span>
-          <span className="text-emerald-300 font-medium inline-flex items-center gap-1">
-            <span className="size-1.5 rounded-full bg-emerald-400" />
-            <span>BSrE Valid</span>
-          </span>
-        </div>
-
         {/* Title & Subtitle */}
         <div className="relative z-10">
           <h3 className="font-bold text-[16px] sm:text-[17px] text-white leading-snug group-hover:text-amber-200 transition-colors">
             {cert.title}
           </h3>
-          <p className="text-[11.5px] text-white/75 mt-1 line-clamp-2 leading-relaxed">
+          {/* <p className="text-[11.5px] text-white/75 mt-1 line-clamp-2 leading-relaxed">
             {cert.subtitle}
-          </p>
+          </p> */}
+        </div>
+        {/* Serial Number & BSrE Status */}
+        <div className="relative z-10 flex items-center gap-2 text-[11px]">
+          <span className="font-mono text-white/75 font-medium tracking-wide">
+            {cert.certNumber}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5 min-w-0 text-white">
+          <div className="truncat text-white items-center gap-2 flex ">
+            <span className="text-[10px] text-slate-400 block leading-tight">
+              {cert.coachOrMentor.role}:
+            </span>
+            <strong className="text-[12px] truncate">
+              {cert.coachOrMentor.name}
+            </strong>
+          </div>
         </div>
       </div>
 
@@ -143,7 +114,9 @@ export default function SertifikatGridCard({
           <div className="p-3.5 bg-amber-50/70 rounded-xl">
             <div className="text-[11.5px] font-bold text-amber-950 mb-2 flex items-center justify-between">
               <span>Akumulasi 5 Program Terakreditasi:</span>
-              <span className="font-extrabold text-amber-900">14 JP Tuntas</span>
+              <span className="font-extrabold text-amber-900">
+                14 JP Tuntas
+              </span>
             </div>
             <div className="space-y-1.5 text-xs">
               {cert.modules.slice(0, 3).map((m, i) => (
@@ -160,34 +133,25 @@ export default function SertifikatGridCard({
             </div>
             {cert.modules.length > 3 && (
               <div className="text-[11px] text-amber-800 font-semibold mt-2">
-                + {cert.modules.length - 3} modul kompetensi lainnya tertera dalam transkrip →
+                + {cert.modules.length - 3} modul kompetensi lainnya tertera
+                dalam transkrip →
               </div>
             )}
           </div>
         )}
 
-        {/* Domain Kompetensi (Clean Typography instead of Pill Clutter) */}
-        <div className="text-[12px] leading-relaxed text-slate-600">
-          <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider block mb-1">
-            Fokus Kompetensi:
-          </span>
-          <span className="font-medium text-slate-700">
-            {cert.competencyTags.join(" · ")}
-          </span>
-        </div>
-
-        {/* Coach / Mentor & Issue Date */}
+        {/* Peserta & Issue Date */}
         <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="size-7 rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-2xs">
-              {cert.coachOrMentor.avatarInitials}
+              {participantInitials || "P"}
             </div>
             <div className="truncate">
               <span className="text-[10px] text-slate-400 block leading-tight">
-                {cert.coachOrMentor.role}:
+                Peserta:
               </span>
               <strong className="text-slate-900 text-[12px] truncate">
-                {cert.coachOrMentor.name}
+                {participantName}
               </strong>
             </div>
           </div>
@@ -218,7 +182,11 @@ export default function SertifikatGridCard({
             stroke="currentColor"
             strokeWidth="2"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+            />
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -246,7 +214,11 @@ export default function SertifikatGridCard({
               stroke="currentColor"
               strokeWidth="2"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+              />
             </svg>
           )}
         </motion.button>
@@ -272,7 +244,11 @@ export default function SertifikatGridCard({
                 stroke="currentColor"
                 strokeWidth="2.5"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
               </motion.svg>
             ) : (
               <motion.svg

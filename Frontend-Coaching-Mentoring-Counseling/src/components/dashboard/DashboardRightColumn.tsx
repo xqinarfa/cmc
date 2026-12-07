@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SessionItem } from "@/lib/dashboardData";
 import { ApiSession } from "@/lib/api";
 
@@ -24,17 +25,26 @@ export interface DashboardRightColumnProps {
   sessions?: (SessionItem | ApiSession)[];
   sessionFilter: "all" | "coaching" | "mentoring" | "konseling";
   setSessionFilter: (
-    filter: "all" | "coaching" | "mentoring" | "konseling"
+    filter: "all" | "coaching" | "mentoring" | "konseling",
   ) => void;
   sessionSearch: string;
   setSessionSearch: (search: string) => void;
   onOpenTokenModal?: (token?: string) => void;
   onOpenActionModal?: () => void;
   onOpenCoachFinderModal: () => void;
+  // Server-side pagination props (optional for backward compatibility)
+  serverPaginated?: boolean;
+  isLoadingSessions?: boolean;
+  currentPage?: number;
+  totalPages?: number;
+  totalSessions?: number;
+  pageSize?: number;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (limit: number) => void;
 }
 
 export function normalizeDashboardSession(
-  s: SessionItem | ApiSession | any
+  s: SessionItem | ApiSession | any,
 ): NormalizedDashboardSession {
   const id = s.id || "";
 
@@ -44,8 +54,8 @@ export function normalizeDashboardSession(
     rawType === "mentoring"
       ? "mentoring"
       : rawType === "counseling" || rawType === "konseling"
-      ? "konseling"
-      : "coaching";
+        ? "konseling"
+        : "coaching";
 
   // Title
   const title = s.title || s.topic || `Sesi ${type}`;
@@ -87,8 +97,7 @@ export function normalizeDashboardSession(
   // JP counts
   const jpCurrent =
     typeof s.jpCurrent === "number" ? s.jpCurrent : s.current_jp || 0;
-  const jpTotal =
-    typeof s.jpTotal === "number" ? s.jpTotal : s.target_jp || 6;
+  const jpTotal = typeof s.jpTotal === "number" ? s.jpTotal : s.target_jp || 6;
 
   // Date
   let date = s.date;
@@ -129,6 +138,14 @@ export function DashboardRightColumn({
   onOpenTokenModal,
   onOpenActionModal,
   onOpenCoachFinderModal,
+  serverPaginated = false,
+  isLoadingSessions = false,
+  currentPage = 1,
+  totalPages = 1,
+  totalSessions,
+  pageSize = 5,
+  onPageChange,
+  onPageSizeChange,
 }: DashboardRightColumnProps) {
   const router = useRouter();
 
@@ -143,9 +160,12 @@ export function DashboardRightColumn({
     return [];
   }, [sessions, filteredSessions]);
 
-  // Apply search & filter locally to ensure consistent responsiveness
+  // Apply search & filter locally only when not already filtered/paginated by backend
   const displayedSessions = useMemo(() => {
-    return allNormalizedSessions.filter((s) => {
+    if (serverPaginated) {
+      return allNormalizedSessions;
+    }
+    const filtered = allNormalizedSessions.filter((s) => {
       const matchesType = sessionFilter === "all" || s.type === sessionFilter;
       const q = sessionSearch.trim().toLowerCase();
       const matchesSearch =
@@ -154,7 +174,62 @@ export function DashboardRightColumn({
         s.mentor.toLowerCase().includes(q);
       return matchesType && matchesSearch;
     });
-  }, [allNormalizedSessions, sessionFilter, sessionSearch]);
+    if (onPageChange) {
+      const start = (currentPage - 1) * pageSize;
+      return filtered.slice(start, start + pageSize);
+    }
+    return filtered;
+  }, [
+    allNormalizedSessions,
+    sessionFilter,
+    sessionSearch,
+    serverPaginated,
+    onPageChange,
+    currentPage,
+    pageSize,
+  ]);
+
+  const effectiveTotal =
+    typeof totalSessions === "number"
+      ? totalSessions
+      : displayedSessions.length;
+  const effectiveTotalPages = Math.max(
+    1,
+    totalPages || Math.ceil(effectiveTotal / (pageSize || 5)),
+  );
+  const startItem = effectiveTotal === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, effectiveTotal);
+
+  const pageNumbers = useMemo((): (number | string)[] => {
+    if (effectiveTotalPages <= 5) {
+      return Array.from({ length: effectiveTotalPages }, (_, i) => i + 1);
+    }
+    if (currentPage <= 3) {
+      return [1, 2, 3, 4, "...", effectiveTotalPages];
+    }
+    if (currentPage >= effectiveTotalPages - 2) {
+      return [
+        1,
+        "...",
+        effectiveTotalPages - 3,
+        effectiveTotalPages - 2,
+        effectiveTotalPages - 1,
+        effectiveTotalPages,
+      ];
+    }
+    return [
+      1,
+      "...",
+      currentPage - 1,
+      currentPage,
+      currentPage + 1,
+      "...",
+      effectiveTotalPages,
+    ];
+  }, [currentPage, effectiveTotalPages]);
+
+  const hasActiveFilterOrSearch =
+    sessionFilter !== "all" || sessionSearch.trim() !== "";
 
   // Determine real dynamic action required session
   const actionRequiredSession = useMemo(() => {
@@ -203,7 +278,7 @@ export function DashboardRightColumn({
                 Sesi Pembelajaran Aktif
               </h3>
               <span className="text-[11px] text-slate-500">
-                {displayedSessions.length} sesi terdaftar dalam siklus berjalan
+                {effectiveTotal} sesi terdaftar dalam siklus berjalan
               </span>
             </div>
           </div>
@@ -227,7 +302,7 @@ export function DashboardRightColumn({
                           | "all"
                           | "coaching"
                           | "mentoring"
-                          | "konseling"
+                          | "konseling",
                       )
                     }
                     className={`relative px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
@@ -252,26 +327,6 @@ export function DashboardRightColumn({
                 ))}
               </div>
             </LayoutGroup>
-
-            <Link
-              href="/sesi"
-              className="text-[12px] font-semibold text-[#1e5fa8] hover:text-[#0a2540] hidden sm:flex items-center gap-1 transition-colors ml-auto"
-            >
-              <span>Lihat Semua</span>
-              <svg
-                className="size-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 5l7 7-7 7"
-                />
-              </svg>
-            </Link>
           </div>
         </div>
 
@@ -304,7 +359,11 @@ export function DashboardRightColumn({
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
               aria-label="Hapus pencarian"
             >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <svg
+                className="w-3.5 h-3.5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
                 <path
                   fillRule="evenodd"
                   d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -317,7 +376,26 @@ export function DashboardRightColumn({
 
         {/* Sesi List Items */}
         <div className="flex flex-col rounded-xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden">
-          {allNormalizedSessions.length === 0 ? (
+          {isLoadingSessions ? (
+            <div className="p-6 space-y-4">
+              {Array.from({ length: Math.min(pageSize, 5) }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+                >
+                  <div className="space-y-2 flex-1">
+                    <div className="flex items-center gap-2">
+                      <div className="h-4 w-16 rounded bg-slate-200" />
+                      <div className="h-3.5 w-20 rounded bg-slate-100" />
+                    </div>
+                    <div className="h-4 w-3/4 max-w-sm rounded bg-slate-200" />
+                    <div className="h-3.5 w-44 rounded bg-slate-100" />
+                  </div>
+                  <div className="h-6 w-28 rounded-full bg-slate-100 shrink-0" />
+                </div>
+              ))}
+            </div>
+          ) : displayedSessions.length === 0 && !hasActiveFilterOrSearch ? (
             <div className="p-8 text-center flex flex-col items-center justify-center gap-3 text-slate-500">
               <div className="size-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
                 <svg
@@ -353,8 +431,8 @@ export function DashboardRightColumn({
           ) : displayedSessions.length === 0 ? (
             <div className="p-8 text-center flex flex-col items-center justify-center gap-2 text-slate-500">
               <p className="text-xs">
-                Tidak ada sesi yang sesuai dengan filter atau kata kunci &quot;
-                {sessionSearch}&quot;.
+                Tidak ada sesi yang sesuai dengan filter atau kata kunci
+                {sessionSearch ? ` "${sessionSearch}"` : ""}.
               </p>
               <button
                 type="button"
@@ -370,7 +448,7 @@ export function DashboardRightColumn({
           ) : (
             <AnimatePresence>
               <motion.div
-                key={sessionFilter + sessionSearch}
+                key={`${sessionFilter}-${sessionSearch}-${currentPage}-${pageSize}`}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -397,8 +475,8 @@ export function DashboardRightColumn({
                             ses.type === "coaching"
                               ? "bg-blue-50 text-blue-800 border border-blue-200"
                               : ses.type === "mentoring"
-                              ? "bg-teal-50 text-teal-800 border border-teal-200"
-                              : "bg-purple-50 text-purple-800 border border-purple-200"
+                                ? "bg-teal-50 text-teal-800 border border-teal-200"
+                                : "bg-purple-50 text-purple-800 border border-purple-200"
                           }`}
                         >
                           {ses.type}
@@ -417,8 +495,8 @@ export function DashboardRightColumn({
                           {ses.type === "coaching"
                             ? "Coach:"
                             : ses.type === "mentoring"
-                            ? "Mentor:"
-                            : "Konselor:"}
+                              ? "Mentor:"
+                              : "Konselor:"}
                         </span>
                         <strong className="font-semibold text-slate-800">
                           {ses.mentor}
@@ -476,8 +554,8 @@ export function DashboardRightColumn({
                                 width: `${Math.min(
                                   100,
                                   Math.round(
-                                    (ses.jpCurrent / (ses.jpTotal || 1)) * 100
-                                  )
+                                    (ses.jpCurrent / (ses.jpTotal || 1)) * 100,
+                                  ),
                                 )}%`,
                               }}
                             />
@@ -545,347 +623,101 @@ export function DashboardRightColumn({
               </motion.div>
             </AnimatePresence>
           )}
-        </div>
-      </motion.div>
 
-      {/* 2. Tindakan Diperlukan (Data Real Database) */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: 0.22, ease: "easeOut" }}
-        className="bg-white border border-[#e2e6eb] rounded-[14px] p-5 sm:p-6 shadow-xs flex flex-col gap-3"
-      >
-        <div className="flex items-center gap-2">
-          <div
-            className={`size-6 rounded-md flex items-center justify-center shrink-0 ${
-              actionRequiredSession?.status === "rejected"
-                ? "bg-rose-50 text-rose-600"
-                : actionRequiredSession
-                ? "bg-amber-50 text-amber-600"
-                : "bg-emerald-50 text-emerald-600"
-            }`}
-          >
-            {actionRequiredSession?.status === "rejected" ? (
-              <svg
-                className="w-3.5 h-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                />
-              </svg>
-            ) : actionRequiredSession ? (
-              <svg
-                className="w-3.5 h-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            ) : (
-              <svg
-                className="w-3.5 h-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-            )}
-          </div>
-          <h3 className="font-bold text-[#0a2244] text-[14.5px]">
-            Tindakan Diperlukan
-          </h3>
-        </div>
+          {/* Server-Side Pagination & Limit Controls */}
+          {(serverPaginated || onPageChange) && effectiveTotal > 0 && (
+            <div className="px-4 sm:px-5 py-3.5 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+              {/* Left: Range summary & limit selector */}
+              <div className="flex flex-wrap items-center gap-3">
+                <span>
+                  Menampilkan{" "}
+                  <strong className="text-slate-900">{startItem}</strong>–
+                  <strong className="text-slate-900">{endItem}</strong> dari{" "}
+                  <strong className="text-slate-900">{effectiveTotal}</strong>{" "}
+                  sesi
+                </span>
 
-        {actionRequiredSession ? (
-          <div
-            className={`border rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-              actionRequiredSession.status === "rejected"
-                ? "bg-rose-50/50 border-rose-200/80"
-                : "bg-amber-50/50 border-amber-200/70"
-            }`}
-          >
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`font-bold text-[10.5px] uppercase tracking-wide ${
-                    actionRequiredSession.status === "rejected"
-                      ? "text-rose-800"
-                      : "text-amber-800"
-                  }`}
-                >
-                  {actionRequiredSession.status === "rejected"
-                    ? "Perlu Revisi Catatan"
-                    : actionRequiredSession.status === "pending"
-                    ? "Menunggu Konfirmasi"
-                    : "Menunggu Input Anda"}
-                </span>
-                <span
-                  className={`size-1 rounded-full ${
-                    actionRequiredSession.status === "rejected"
-                      ? "bg-rose-400"
-                      : "bg-amber-400"
-                  }`}
-                />
-                <span
-                  className={`text-[11px] font-medium ${
-                    actionRequiredSession.status === "rejected"
-                      ? "text-rose-700"
-                      : "text-amber-700"
-                  }`}
-                >
-                  {actionRequiredSession.status === "rejected"
-                    ? "Perbaikan Lembar Komitmen"
-                    : actionRequiredSession.status === "pending"
-                    ? "Verifikasi Token Aktif"
-                    : "Siklus Pembelajaran Berjalan"}
-                </span>
+                {onPageSizeChange && (
+                  <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
+                    <label
+                      htmlFor="dashboard-session-limit"
+                      className="text-slate-500"
+                    >
+                      Tampilkan:
+                    </label>
+                    <select
+                      id="dashboard-session-limit"
+                      value={pageSize}
+                      onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                      disabled={isLoadingSessions}
+                      className="px-2 py-1 bg-white border border-slate-200 rounded-md text-slate-800 font-semibold focus:outline-none focus:border-blue-600 cursor-pointer disabled:opacity-50"
+                    >
+                      <option value={5}>5</option>
+                      <option value={10}>10</option>
+                      <option value={20}>20</option>
+                    </select>
+                    <span className="text-slate-500">/ hal</span>
+                  </div>
+                )}
               </div>
-              <span className="font-bold text-slate-900 text-[13.5px]">
-                {actionRequiredSession.title}
-              </span>
-              <span className="text-xs text-slate-600">
-                Sesi {actionRequiredSession.type} bersama{" "}
-                {actionRequiredSession.mentor} memerlukan kelengkapan catatan
-                pertemuan untuk sinkronisasi SIASN.
-              </span>
-            </div>
 
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => {
-                if (actionRequiredSession.id) {
-                  router.push(`/sesi/detail/${actionRequiredSession.id}`);
-                } else if (onOpenActionModal) {
-                  onOpenActionModal();
-                } else {
-                  router.push("/sesi");
-                }
-              }}
-              className="h-8.5 px-4 rounded-lg bg-[#0a2244] hover:bg-[#13396b] text-white font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-xs focus-visible:ring-2 focus-visible:ring-blue-600 outline-none"
-            >
-              <span>
-                {actionRequiredSession.status === "rejected"
-                  ? "Perbaiki Sesi"
-                  : actionRequiredSession.status === "pending"
-                  ? "Lihat Detail Sesi"
-                  : "Lengkapi Catatan"}
-              </span>
-              <svg
-                className="w-3 h-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 5l7 7-7 7"
-                />
-              </svg>
-            </motion.button>
-          </div>
-        ) : (
-          <div className="bg-emerald-50/50 border border-emerald-200/70 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-emerald-800 text-[10.5px] uppercase tracking-wide">
-                  Semua Sesi Terverifikasi
-                </span>
-                <span className="size-1 rounded-full bg-emerald-400" />
-                <span className="text-[11px] text-emerald-700 font-medium">
-                  Status Terkini
-                </span>
-              </div>
-              <span className="font-bold text-slate-900 text-[13.5px]">
-                Tidak Ada Tindakan Tertunda
-              </span>
-              <span className="text-xs text-slate-600">
-                Seluruh komitmen dan lembar catatan pertemuan telah tersinkronisasi
-                dengan baik ke SIASN.
-              </span>
-            </div>
+              {/* Right: Page navigation buttons */}
+              {onPageChange && effectiveTotalPages > 1 && (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+                    disabled={currentPage <= 1 || isLoadingSessions}
+                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    aria-label="Halaman sebelumnya"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
 
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => router.push("/sesi/baru")}
-              className="h-8.5 px-4 rounded-lg bg-[#0a2244] hover:bg-[#13396b] text-white font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-xs focus-visible:ring-2 focus-visible:ring-blue-600 outline-none"
-            >
-              <span>Jadwalkan Sesi Baru</span>
-              <svg
-                className="w-3 h-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-            </motion.button>
-          </div>
-        )}
-      </motion.div>
+                  {pageNumbers.map((p, idx) =>
+                    typeof p === "number" ? (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => onPageChange(p)}
+                        disabled={isLoadingSessions}
+                        className={`min-w-[30px] h-7.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          currentPage === p
+                            ? "bg-[#0a2244] text-white shadow-xs"
+                            : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ) : (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1 text-slate-400 select-none"
+                      >
+                        …
+                      </span>
+                    ),
+                  )}
 
-      {/* 3. Akses Cepat */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: 0.26, ease: "easeOut" }}
-        className="bg-white border border-[#e2e6eb] rounded-[14px] p-5 sm:p-6 shadow-xs flex flex-col gap-3"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="size-6 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-              <svg
-                className="w-3.5 h-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13 10V3L4 14h7v7l9-11h-7z"
-                />
-              </svg>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPageChange(
+                        Math.min(effectiveTotalPages, currentPage + 1),
+                      )
+                    }
+                    disabled={
+                      currentPage >= effectiveTotalPages || isLoadingSessions
+                    }
+                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    aria-label="Halaman berikutnya"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
-            <h3 className="font-bold text-[#0a2244] text-[14.5px]">
-              Akses Cepat Layanan CMC
-            </h3>
-          </div>
-          <span className="text-[11px] text-slate-400">Pusat Mandiri</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          {/* Jadwalkan Sesi Mandiri */}
-          <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
-            <Link
-              href="/sesi/baru"
-              className="bg-slate-50 hover:bg-slate-100/90 border border-[#e2e6eb] rounded-[11px] p-4 flex flex-col gap-2.5 items-start text-left transition-all cursor-pointer group focus-visible:ring-2 focus-visible:ring-blue-600 outline-none no-underline h-full"
-            >
-              <div className="size-8.5 rounded-lg bg-white border border-[#e2e6eb] flex items-center justify-center text-[#0a2244] group-hover:border-blue-400 group-hover:text-blue-700 transition-colors shadow-2xs">
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <span className="font-bold text-slate-900 text-[13px] block group-hover:text-blue-700 transition-colors">
-                  Jadwalkan Sesi Mandiri
-                </span>
-                <span className="text-[11.5px] text-slate-500 leading-snug">
-                  Daftarkan topik coaching atau mentoring baru
-                </span>
-              </div>
-            </Link>
-          </motion.div>
-
-          {/* Cari Coach atau Mentor */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onOpenCoachFinderModal}
-            className="bg-slate-50 hover:bg-slate-100/90 border border-[#e2e6eb] rounded-[11px] p-4 flex flex-col gap-2.5 items-start text-left transition-all cursor-pointer group focus-visible:ring-2 focus-visible:ring-blue-600 outline-none h-full"
-          >
-            <div className="size-8.5 rounded-lg bg-white border border-[#e2e6eb] flex items-center justify-center text-[#0a2244] group-hover:border-blue-400 group-hover:text-blue-700 transition-colors shadow-2xs">
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                />
-              </svg>
-            </div>
-            <div>
-              <span className="font-bold text-slate-900 text-[13px] block group-hover:text-blue-700 transition-colors">
-                Direktori Coach &amp; Mentor
-              </span>
-              <span className="text-[11.5px] text-slate-500 leading-snug">
-                Temukan pembimbing terakreditasi BPSDM
-              </span>
-            </div>
-          </motion.button>
-
-          {/* Unduh Sertifikat (Full Width) */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => router.push("/sertifikat")}
-            className="sm:col-span-2 bg-slate-50 hover:bg-slate-100/90 border border-[#e2e6eb] rounded-[11px] p-4 flex items-center justify-between text-left transition-all cursor-pointer group focus-visible:ring-2 focus-visible:ring-blue-600 outline-none"
-          >
-            <div className="flex items-center gap-3">
-              <div className="size-8.5 rounded-lg bg-white border border-[#e2e6eb] flex items-center justify-center text-[#0a2244] group-hover:border-blue-400 group-hover:text-blue-700 transition-colors shadow-2xs shrink-0">
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <span className="font-bold text-slate-900 text-[13px] block group-hover:text-blue-700 transition-colors">
-                  Unduh Sertifikat Pengembangan Kompetensi
-                </span>
-                <span className="text-[11.5px] text-slate-500 leading-snug">
-                  Dokumen digital ber-barcode resmi tervalidasi SIASN BKN
-                </span>
-              </div>
-            </div>
-            <span className="text-xs font-bold text-blue-700 group-hover:translate-x-1 transition-transform">
-              Buka →
-            </span>
-          </motion.button>
+          )}
         </div>
       </motion.div>
     </div>

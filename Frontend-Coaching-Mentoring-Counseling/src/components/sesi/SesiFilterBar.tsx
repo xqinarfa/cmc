@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject } from "react";
+import { ReactNode, RefObject } from "react";
 import { motion, LayoutGroup } from "framer-motion";
 import { FilterTab, CategoryFilter, SortOrder } from "@/lib/sessionData";
 
@@ -9,9 +9,12 @@ interface SesiFilterBarProps {
   onTabChange: (tab: FilterTab) => void;
   counts: {
     total: number;
-    perluTindakan: number;
+    perluTindakan?: number;
+    menungguPraktisi?: number;
     berlangsung: number;
+    menungguVerifikator?: number;
     selesai: number;
+    ditolak?: number;
   };
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -21,6 +24,7 @@ interface SesiFilterBarProps {
   onSortChange: (sort: SortOrder) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
   onResetFilter: () => void;
+  extraFilterControl?: ReactNode;
 }
 
 export default function SesiFilterBar({
@@ -35,37 +39,94 @@ export default function SesiFilterBar({
   onSortChange,
   searchInputRef,
   onResetFilter,
+  extraFilterControl,
 }: SesiFilterBarProps) {
-  const tabs = [
-    {
-      id: "semua" as FilterTab,
-      label: "Semua",
-      count: counts.total,
-      countBadge: "bg-white/20 text-white",
-      inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
-    },
-    {
-      id: "perlu_tindakan" as FilterTab,
-      label: "Perlu tindakan",
-      count: counts.perluTindakan,
-      countBadge: "bg-amber-400 text-[#0a2540]",
-      inactiveBadge: "bg-[#fef6e7] text-[#92400e]",
-    },
-    {
-      id: "berlangsung" as FilterTab,
-      label: "Berlangsung",
-      count: counts.berlangsung,
-      countBadge: "bg-emerald-400 text-[#0a2540]",
-      inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
-    },
-    {
-      id: "selesai" as FilterTab,
-      label: "Selesai",
-      count: counts.selesai,
-      countBadge: "bg-white/20 text-white",
-      inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
-    },
-  ];
+  const useSplitWaitingTabs =
+    counts.menungguPraktisi !== undefined &&
+    counts.menungguVerifikator !== undefined;
+
+  const tabs = useSplitWaitingTabs
+    ? [
+        {
+          id: "semua" as FilterTab,
+          label: "Semua",
+          count: counts.total,
+          countBadge: "bg-white/20 text-white",
+          inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
+        },
+        {
+          id: "menunggu_praktisi" as FilterTab,
+          label: "Menunggu Coach/Mentor/Consultant",
+          count: counts.menungguPraktisi ?? 0,
+          countBadge: "bg-amber-400 text-[#0a2540]",
+          inactiveBadge: "bg-[#fef6e7] text-[#92400e]",
+        },
+        {
+          id: "berlangsung" as FilterTab,
+          label: "Berlangsung",
+          count: counts.berlangsung,
+          countBadge: "bg-emerald-400 text-[#0a2540]",
+          inactiveBadge: "bg-[#ecfdf3] text-[#067647]",
+        },
+        {
+          id: "menunggu_verifikator" as FilterTab,
+          label: "Menunggu Verifikator",
+          count: counts.menungguVerifikator ?? 0,
+          countBadge: "bg-sky-400 text-[#0a2540]",
+          inactiveBadge: "bg-blue-50 text-blue-700",
+        },
+        {
+          id: "selesai" as FilterTab,
+          label: "Selesai",
+          count: counts.selesai,
+          countBadge: "bg-white/20 text-white",
+          inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
+        },
+        {
+          id: "ditolak" as FilterTab,
+          label: "Ditolak",
+          count: counts.ditolak ?? 0,
+          countBadge: "bg-red-400 text-[#0a2540]",
+          inactiveBadge: "bg-red-50 text-red-700",
+        },
+      ]
+    : [
+        {
+          id: "semua" as FilterTab,
+          label: "Semua",
+          count: counts.total,
+          countBadge: "bg-white/20 text-white",
+          inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
+        },
+        {
+          id: "perlu_tindakan" as FilterTab,
+          label: "Perlu tindakan",
+          count: counts.perluTindakan ?? 0,
+          countBadge: "bg-amber-400 text-[#0a2540]",
+          inactiveBadge: "bg-[#fef6e7] text-[#92400e]",
+        },
+        {
+          id: "berlangsung" as FilterTab,
+          label: "Berlangsung",
+          count: counts.berlangsung,
+          countBadge: "bg-emerald-400 text-[#0a2540]",
+          inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
+        },
+        {
+          id: "selesai" as FilterTab,
+          label: "Selesai",
+          count: counts.selesai,
+          countBadge: "bg-white/20 text-white",
+          inactiveBadge: "bg-[#eef1f5] text-[#64748b]",
+        },
+        {
+          id: "ditolak" as FilterTab,
+          label: "Ditolak",
+          count: counts.ditolak ?? 0,
+          countBadge: "bg-red-400 text-[#0a2540]",
+          inactiveBadge: "bg-red-50 text-red-700",
+        },
+      ];
 
   return (
     <div className="flex flex-col gap-3 pt-1">
@@ -96,7 +157,11 @@ export default function SesiFilterBar({
                     <motion.div
                       layoutId="activeSesiTabIndicator"
                       className="absolute inset-0 bg-[#0a2540] rounded-[7px] shadow-xs"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 450,
+                        damping: 32,
+                      }}
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>
@@ -113,8 +178,8 @@ export default function SesiFilterBar({
           </div>
         </LayoutGroup>
 
-        {/* Right Tools: Category Filter + Search Box + Sort Dropdown */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+        {/* Right Tools: Search Box + Category Filter + Sort Dropdown + Optional Scope Toggle */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
           {/* Search Input with Clear Button & Keyboard Shortcut Hint */}
           <div className="relative w-full sm:w-[240px] md:w-[260px]">
             <svg
@@ -160,13 +225,16 @@ export default function SesiFilterBar({
             <div className="relative w-full sm:w-auto">
               <select
                 value={categoryFilter}
-                onChange={(e) => onCategoryChange(e.target.value as CategoryFilter)}
+                onChange={(e) =>
+                  onCategoryChange(e.target.value as CategoryFilter)
+                }
                 aria-label="Filter kategori sesi"
                 className="w-full h-[36px] pl-3 pr-8 rounded-[8px] bg-white border border-[#e2e6eb] text-[12.5px] font-medium text-[#334155] focus:outline-none focus:border-[#0a2540] transition-colors shadow-2xs appearance-none cursor-pointer"
               >
                 <option value="semua">Semua Kategori</option>
                 <option value="Coaching">Coaching</option>
                 <option value="Mentoring">Mentoring</option>
+                <option value="Counseling">Counseling</option>
               </select>
               <svg
                 className="size-3 text-[#64748b] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -175,7 +243,11 @@ export default function SesiFilterBar({
                 stroke="currentColor"
                 strokeWidth="2.5"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 9l-7 7-7-7"
+                />
               </svg>
             </div>
 
@@ -197,10 +269,21 @@ export default function SesiFilterBar({
                 stroke="currentColor"
                 strokeWidth="2.5"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 9l-7 7-7-7"
+                />
               </svg>
             </div>
           </div>
+
+          {/* Extra Filter Control (e.g. Cakupan Akses Scope Toggle) */}
+          {extraFilterControl && (
+            <div className="flex items-center shrink-0">
+              {extraFilterControl}
+            </div>
+          )}
         </div>
       </div>
 

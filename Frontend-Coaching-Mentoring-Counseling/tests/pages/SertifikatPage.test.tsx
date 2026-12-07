@@ -101,6 +101,25 @@ describe("buildCertificatesFromDatabase helper", () => {
     expect(certs).toEqual([]);
   });
 
+  it("does not issue certificates for ongoing or pending-approval sessions even if JP > 0", () => {
+    const unapprovedSessions: ApiSession[] = [
+      {
+        ...mockSessions[0],
+        id: "ses-ongoing",
+        status: "confirmed",
+        current_jp: 4,
+      },
+      {
+        ...mockSessions[1],
+        id: "ses-pending",
+        status: "pending",
+        current_jp: 6,
+      },
+    ];
+    const certs = buildCertificatesFromDatabase(unapprovedSessions, mockUser);
+    expect(certs).toEqual([]);
+  });
+
   it("builds individual session certificates and a cumulative certificate", () => {
     const certs = buildCertificatesFromDatabase(mockSessions, mockUser);
 

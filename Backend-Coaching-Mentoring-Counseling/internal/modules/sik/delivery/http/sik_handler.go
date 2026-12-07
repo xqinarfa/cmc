@@ -1,10 +1,14 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -85,14 +89,38 @@ func (h *SIKHandler) ListOrSearch(c *gin.Context) {
 	if status == "" {
 		status = c.Query("status_kepegawaian")
 	}
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	limit, errLimit := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if errLimit != nil || limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	page := 1
+	offset := 0
+	if rawPage := strings.TrimSpace(c.Query("page")); rawPage != "" {
+		if parsedPage, errPage := strconv.Atoi(rawPage); errPage == nil && parsedPage > 0 {
+			page = parsedPage
+		}
+		offset = (page - 1) * limit
+	} else {
+		parsedOffset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+		if parsedOffset < 0 {
+			parsedOffset = 0
+		}
+		offset = parsedOffset
+		page = (offset / limit) + 1
+	}
+
+	includeStats := strings.EqualFold(strings.TrimSpace(c.Query("include_stats")), "true") || strings.TrimSpace(c.Query("include_stats")) == "1"
+	structuralOnly := strings.EqualFold(strings.TrimSpace(c.Query("structural_only")), "true") || strings.TrimSpace(c.Query("structural_only")) == "1"
 
 	var list []sikdomain.Pegawai
 	var total int64
 	var err error
 
-	if unitKerja != "" || subUnitKerja != "" || satuanKerja != "" || eselon != "" || (status != "" && status != "all") {
+	if unitKerja != "" || subUnitKerja != "" || satuanKerja != "" || eselon != "" || structuralOnly || (status != "" && status != "all") {
 		filter := sikdomain.PegawaiFilter{
 			Query:             query,
 			UnitKerja:         unitKerja,
@@ -100,6 +128,7 @@ func (h *SIKHandler) ListOrSearch(c *gin.Context) {
 			SatuanKerja:       satuanKerja,
 			Eselon:            eselon,
 			StatusKepegawaian: status,
+			StructuralOnly:    structuralOnly,
 		}
 		list, total, err = h.sikUsecase.FilterPegawai(c.Request.Context(), filter, limit, offset)
 	} else {
@@ -118,10 +147,19 @@ func (h *SIKHandler) ListOrSearch(c *gin.Context) {
 				nips = append(nips, p.NIP)
 			}
 		}
-		if roles, errRoles := h.userRepo.FindRolesByNIPs(c.Request.Context(), nips); errRoles == nil {
+		if infoMap, errInfo := h.userRepo.FindPractitionerInfoByNIPs(c.Request.Context(), nips); errInfo == nil {
 			for i := range list {
-				if r, ok := roles[list[i].NIP]; ok && r != "" {
-					list[i].SystemRole = string(r)
+				if info, ok := infoMap[list[i].NIP]; ok {
+					if info.Role != "" {
+						list[i].SystemRole = string(info.Role)
+					} else {
+						list[i].SystemRole = "client"
+					}
+					list[i].IsCoach = info.IsCoach
+					list[i].IsMentor = info.IsMentor
+					list[i].IsConsultant = info.IsConsultant
+					list[i].IsPractitionerAvailable = info.IsPractitionerAvailable
+					list[i].CertificatesCount = info.CertificatesCount
 				} else {
 					list[i].SystemRole = "client"
 				}
@@ -129,12 +167,29 @@ func (h *SIKHandler) ListOrSearch(c *gin.Context) {
 		}
 	}
 
-	response.JSON(c, http.StatusOK, "Daftar pegawai SIK berhasil dimuat", gin.H{
-		"items":  list,
-		"total":  total,
-		"limit":  limit,
-		"offset": offset,
-	})
+	totalPages := int((total + int64(limit) - 1) / int64(limit))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+
+	payload := gin.H{
+		"items":       list,
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"offset":      offset,
+		"total_pages": totalPages,
+		"has_prev":    page > 1,
+		"has_next":    page < totalPages,
+	}
+
+	if includeStats {
+		if stats, statsErr := h.sikUsecase.GetSummaryCounts(c.Request.Context()); statsErr == nil && stats != nil {
+			payload["stats"] = stats
+		}
+	}
+
+	response.JSON(c, http.StatusOK, "Daftar pegawai SIK berhasil dimuat", payload)
 }
 
 // GetReferensi returns distinct reference values (Eselon, Satuan Kerja, Unit Kerja) directly from SIK.
@@ -234,6 +289,95 @@ func (h *SIKHandler) SyncMaster(c *gin.Context) {
 	response.JSON(c, http.StatusOK, "Master data SIK Kemenhub berhasil disinkronkan", result)
 }
 
+// LookupPegawaiSIK searches live employee candidates from SIK Kemenhub SOAP by NIP, Nama, and optional UnitKerja.
+// @Summary      Lookup Pegawai SIK Live by Nama / NIP
+// @Description  Mencari data pegawai secara langsung di layanan SOAP SIK Kemenhub berdasarkan NIP dan/atau Nama sebelum ditambahkan ke aplikasi
+// @Tags         SIK
+// @Accept       json
+// @Produce      json
+// @Param        request  body      domain.SIKPegawaiLookupRequest  true  "Kriteria pencarian pegawai (NIP dan/atau Nama)"
+// @Success      200      {object}  response.StandardResponse{data=domain.SIKPegawaiLookupResult}
+// @Failure      400      {object}  response.StandardResponse
+// @Failure      500      {object}  response.StandardResponse
+// @Router       /api/v1/sik/pegawai/lookup [post]
+func (h *SIKHandler) LookupPegawaiSIK(c *gin.Context) {
+	var req sikdomain.SIKPegawaiLookupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "INVALID_BODY", "Format JSON tidak valid", err.Error())
+		return
+	}
+
+	if strings.TrimSpace(req.NIP) == "" && strings.TrimSpace(req.Nama) == "" {
+		response.Error(c, http.StatusBadRequest, "MISSING_QUERY", "Masukkan NIP atau Nama pegawai yang ingin dicari di SIK", nil)
+		return
+	}
+
+	// Use extended timeout for live external SIK SOAP calls
+	soapCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 45*time.Second)
+	defer cancel()
+
+	result, err := h.sikUsecase.LookupPegawaiSIK(soapCtx, req)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "LOOKUP_FAILED", err.Error(), nil)
+		return
+	}
+
+	msg := fmt.Sprintf("Ditemukan %d pegawai di SIK Kemenhub", result.Total)
+	if result.Total == 0 {
+		msg = "Pegawai tidak ditemukan di SIK Kemenhub"
+	}
+
+	response.JSON(c, http.StatusOK, msg, result)
+}
+
+// SyncPegawaiIndividual synchronizes specific employee(s) by NIP and/or Nama from SIK into the application database.
+// @Summary      Sync Individual Pegawai from SIK
+// @Description  Menambahkan atau memperbarui pegawai tertentu dari SIK Kemenhub ke database aplikasi berdasarkan NIP dan/atau Nama
+// @Tags         SIK
+// @Accept       json
+// @Produce      json
+// @Param        request  body      domain.SIKIndividualSyncRequest  true  "Daftar NIP dan/atau Nama pegawai yang akan disinkronkan"
+// @Success      200      {object}  response.StandardResponse{data=domain.SIKIndividualSyncResult}
+// @Failure      400      {object}  response.StandardResponse
+// @Failure      500      {object}  response.StandardResponse
+// @Router       /api/v1/sik/pegawai/sync [post]
+func (h *SIKHandler) SyncPegawaiIndividual(c *gin.Context) {
+	var req sikdomain.SIKIndividualSyncRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "INVALID_BODY", "Format JSON tidak valid", err.Error())
+		return
+	}
+
+	if strings.TrimSpace(req.NIP) == "" && strings.TrimSpace(req.Nama) == "" && len(req.NIPs) == 0 {
+		response.Error(c, http.StatusBadRequest, "MISSING_TARGET", "NIP atau Nama pegawai wajib diisi untuk sinkronisasi", nil)
+		return
+	}
+
+	triggeredByNIP := ""
+	triggeredByName := "Administrator"
+	if userIDVal, exists := c.Get("UserID"); exists && h.userRepo != nil {
+		if userID, ok := userIDVal.(uuid.UUID); ok {
+			if actor, err := h.userRepo.FindByID(c.Request.Context(), userID); err == nil && actor != nil {
+				triggeredByNIP = actor.NIP
+				if strings.TrimSpace(actor.FullName) != "" {
+					triggeredByName = actor.FullName
+				}
+			}
+		}
+	}
+
+	soapCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 45*time.Second)
+	defer cancel()
+
+	result, err := h.sikUsecase.SyncPegawaiIndividual(soapCtx, req, triggeredByNIP, triggeredByName)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "INDIVIDUAL_SYNC_FAILED", err.Error(), nil)
+		return
+	}
+
+	response.JSON(c, http.StatusOK, result.Message, result)
+}
+
 // ListSyncHistory retrieves paginated synchronization audit runs.
 // @Summary      List SIK Sync History
 // @Description  Mengambil riwayat sinkronisasi SIK dan catatan perubahan pegawai
@@ -246,8 +390,29 @@ func (h *SIKHandler) SyncMaster(c *gin.Context) {
 // @Router       /api/v1/sik/sync-history [get]
 func (h *SIKHandler) ListSyncHistory(c *gin.Context) {
 	status := c.Query("status")
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	limit, errLimit := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if errLimit != nil || limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	page := 1
+	offset := 0
+	if rawPage := strings.TrimSpace(c.Query("page")); rawPage != "" {
+		if parsedPage, errPage := strconv.Atoi(rawPage); errPage == nil && parsedPage > 0 {
+			page = parsedPage
+		}
+		offset = (page - 1) * limit
+	} else {
+		parsedOffset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+		if parsedOffset < 0 {
+			parsedOffset = 0
+		}
+		offset = parsedOffset
+		page = (offset / limit) + 1
+	}
 
 	list, total, err := h.sikUsecase.ListSyncHistories(c.Request.Context(), limit, offset, status)
 	if err != nil {
@@ -255,11 +420,18 @@ func (h *SIKHandler) ListSyncHistory(c *gin.Context) {
 		return
 	}
 
+	totalPages := int((total + int64(limit) - 1) / int64(limit))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+
 	response.JSON(c, http.StatusOK, "Riwayat sinkronisasi SIK berhasil dimuat", gin.H{
-		"items":  list,
-		"total":  total,
-		"limit":  limit,
-		"offset": offset,
+		"items":       list,
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"offset":      offset,
+		"total_pages": totalPages,
 	})
 }
 
@@ -654,6 +826,360 @@ func (h *SIKHandler) UpdateRoleByNIP(c *gin.Context) {
 		"role_label":         roleLabel,
 		"unit_admins_count":  adminCount,
 		"target_admin_quota": 2,
+	})
+}
+
+var unsafeFilenameRe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+func (h *SIKHandler) ensureUserAccountForPegawai(ctx context.Context, pegawai *sikdomain.Pegawai) (*userdomain.User, error) {
+	nip := strings.TrimSpace(pegawai.NIP)
+	user, err := h.userRepo.FindByNIP(ctx, nip)
+	if err == nil && user != nil {
+		return user, nil
+	}
+	if !errors.Is(err, sharederrors.ErrUserNotFound) && user != nil {
+		return nil, err
+	}
+
+	hashedPassword, hashErr := h.passwordHasher.HashPassword(nip)
+	if hashErr != nil {
+		return nil, hashErr
+	}
+
+	now := time.Now().UTC()
+	rawBytes, _ := json.Marshal(pegawai)
+	sikDataStr := string(rawBytes)
+	if sikDataStr == "" {
+		sikDataStr = "{}"
+	}
+
+	email := strings.TrimSpace(pegawai.EmailDinas)
+	if email == "" {
+		email = strings.TrimSpace(pegawai.EmailPribadi)
+	}
+	if email == "" {
+		email = fmt.Sprintf("%s@dephub.go.id", nip)
+	}
+	if existingEmailUser, _ := h.userRepo.FindByEmail(ctx, email); existingEmailUser != nil && existingEmailUser.NIP != nip {
+		email = fmt.Sprintf("%s@dephub.go.id", nip)
+	}
+
+	newUser := &userdomain.User{
+		ID:                      uuid.New(),
+		NIP:                     nip,
+		Email:                   email,
+		PasswordHash:            hashedPassword,
+		FullName:                pegawai.FormatNamaLengkap(),
+		Role:                    userdomain.RolePegawai,
+		Phone:                   pegawai.NoHP,
+		AvatarURL:               pegawai.FotoURL,
+		Provider:                "LOCAL",
+		IsActive:                true,
+		GelarDepan:              pegawai.GelarDepan,
+		GelarBelakang:           pegawai.GelarBelakang,
+		TempatLahir:             pegawai.TempatLahir,
+		TanggalLahir:            pegawai.TanggalLahir,
+		JenisKelamin:            pegawai.JenisKelamin,
+		Agama:                   pegawai.Agama,
+		Jabatan:                 pegawai.Jabatan,
+		JenisJabatan:            pegawai.JenisJabatan,
+		PangkatGolongan:         pegawai.FormatPangkatGolongan(),
+		UnitKerja:               pegawai.UnitKerja,
+		SubUnitKerja:            pegawai.SubUnitKerja,
+		SubUnitKerjaKode:        pegawai.SubUnitKerjaKode,
+		SatuanKerja:             pegawai.SatuanKerja,
+		InstansiInduk:           pegawai.InstansiInduk,
+		Eselon:                  pegawai.Eselon,
+		StatusKepegawaian:       pegawai.StatusKepegawaian,
+		PendidikanTerakhir:      pegawai.PendidikanTerakhir,
+		AtasanLangsungNIP:       pegawai.AtasanLangsungNIP,
+		AtasanLangsungNama:      pegawai.AtasanLangsungNama,
+		AtasanLangsungJabatan:   pegawai.AtasanLangsungJabatan,
+		MasaKerjaTahun:          pegawai.MasaKerjaTahun,
+		MasaKerjaBulan:          pegawai.MasaKerjaBulan,
+		IsPractitionerAvailable: true,
+		SIKData:                 sikDataStr,
+		SIKSyncedAt:             &now,
+	}
+
+	if createErr := h.userRepo.Create(ctx, newUser); createErr != nil {
+		return nil, createErr
+	}
+	return newUser, nil
+}
+
+// GetPractitionerByNIP retrieves practitioner roles (Coach, Mentor, Consultant), availability, and uploaded certificates.
+func (h *SIKHandler) GetPractitionerByNIP(c *gin.Context) {
+	nip := strings.TrimSpace(c.Param("nip"))
+	if nip == "" {
+		response.Error(c, http.StatusBadRequest, "INVALID_NIP", "NIP pegawai wajib diisi", nil)
+		return
+	}
+
+	pegawai, err := h.sikUsecase.GetPegawaiByNIP(c.Request.Context(), nip)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	isCoach := false
+	isMentor := false
+	isConsultant := false
+	isAvailable := true
+	isRegistered := false
+
+	if user, uErr := h.userRepo.FindByNIP(c.Request.Context(), nip); uErr == nil && user != nil {
+		isCoach = user.IsCoach
+		isMentor = user.IsMentor
+		isConsultant = user.IsConsultant
+		isAvailable = user.IsPractitionerAvailable
+		isRegistered = true
+	}
+
+	certs, _ := h.userRepo.ListCertificatesByNIP(c.Request.Context(), nip)
+	if certs == nil {
+		certs = []userdomain.PractitionerCertificate{}
+	}
+
+	response.JSON(c, http.StatusOK, "Informasi praktisi pegawai berhasil dimuat", gin.H{
+		"nip":                       nip,
+		"nama":                      pegawai.FormatNamaLengkap(),
+		"unit_kerja":                pegawai.UnitKerja,
+		"jabatan":                   pegawai.Jabatan,
+		"is_registered":             isRegistered,
+		"is_coach":                  isCoach,
+		"is_mentor":                 isMentor,
+		"is_consultant":             isConsultant,
+		"is_practitioner_available": isAvailable,
+		"certificates":              certs,
+	})
+}
+
+// UpdatePractitionerByNIP sets or updates an employee's practitioner designations (Coach, Mentor, Consultant) and availability.
+func (h *SIKHandler) UpdatePractitionerByNIP(c *gin.Context) {
+	nip := strings.TrimSpace(c.Param("nip"))
+	if nip == "" {
+		response.Error(c, http.StatusBadRequest, "INVALID_NIP", "NIP pegawai wajib diisi", nil)
+		return
+	}
+
+	var req struct {
+		IsCoach                 bool  `json:"is_coach"`
+		IsMentor                bool  `json:"is_mentor"`
+		IsConsultant            bool  `json:"is_consultant"`
+		IsPractitionerAvailable *bool `json:"is_practitioner_available"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "INVALID_BODY", "Format data praktisi tidak valid", err.Error())
+		return
+	}
+
+	pegawai, err := h.sikUsecase.GetPegawaiByNIP(c.Request.Context(), nip)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	user, err := h.ensureUserAccountForPegawai(c.Request.Context(), pegawai)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "PROVISION_FAILED", "Gagal menyiapkan akun pegawai", err.Error())
+		return
+	}
+
+	hadAnyRole := user.HasPractitionerRole()
+	user.IsCoach = req.IsCoach
+	user.IsMentor = req.IsMentor
+	user.IsConsultant = req.IsConsultant
+
+	if req.IsPractitionerAvailable != nil {
+		user.IsPractitionerAvailable = *req.IsPractitionerAvailable
+	} else if !hadAnyRole && user.HasPractitionerRole() {
+		// Newly designated practitioner defaults to Tersedia
+		user.IsPractitionerAvailable = true
+	}
+
+	if updateErr := h.userRepo.Update(c.Request.Context(), user); updateErr != nil {
+		response.Error(c, http.StatusInternalServerError, "UPDATE_FAILED", "Gagal memperbarui penetapan praktisi pegawai", updateErr.Error())
+		return
+	}
+
+	certs, _ := h.userRepo.ListCertificatesByNIP(c.Request.Context(), nip)
+	if certs == nil {
+		certs = []userdomain.PractitionerCertificate{}
+	}
+
+	var activeLabels []string
+	if user.IsCoach {
+		activeLabels = append(activeLabels, "Coach")
+	}
+	if user.IsMentor {
+		activeLabels = append(activeLabels, "Mentor")
+	}
+	if user.IsConsultant {
+		activeLabels = append(activeLabels, "Consultant")
+	}
+
+	msg := "Penetapan praktisi pegawai berhasil diperbarui"
+	if len(activeLabels) > 0 {
+		msg = fmt.Sprintf("Pegawai berhasil ditetapkan sebagai %s", strings.Join(activeLabels, ", "))
+	} else {
+		msg = "Penetapan Coach/Mentor/Consultant pegawai telah dicabut"
+	}
+
+	response.JSON(c, http.StatusOK, msg, gin.H{
+		"nip":                       nip,
+		"nama":                      pegawai.FormatNamaLengkap(),
+		"unit_kerja":                pegawai.UnitKerja,
+		"is_coach":                  user.IsCoach,
+		"is_mentor":                 user.IsMentor,
+		"is_consultant":             user.IsConsultant,
+		"is_practitioner_available": user.IsPractitionerAvailable,
+		"certificates":              certs,
+	})
+}
+
+// UploadPractitionerCertificate uploads a certificate file with title and description for an employee.
+func (h *SIKHandler) UploadPractitionerCertificate(c *gin.Context) {
+	nip := strings.TrimSpace(c.Param("nip"))
+	if nip == "" {
+		response.Error(c, http.StatusBadRequest, "INVALID_NIP", "NIP pegawai wajib diisi", nil)
+		return
+	}
+
+	title := strings.TrimSpace(c.PostForm("title"))
+	description := strings.TrimSpace(c.PostForm("description"))
+	if title == "" {
+		response.Error(c, http.StatusBadRequest, "MISSING_TITLE", "Judul sertifikat wajib diisi", nil)
+		return
+	}
+	if description == "" {
+		response.Error(c, http.StatusBadRequest, "MISSING_DESCRIPTION", "Deskripsi penjelasan sertifikat wajib diisi", nil)
+		return
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "MISSING_FILE", "File sertifikat wajib diunggah", err.Error())
+		return
+	}
+
+	const maxCertSize = 10 * 1024 * 1024 // 10 MB
+	if fileHeader.Size > maxCertSize {
+		response.Error(c, http.StatusBadRequest, "FILE_TOO_LARGE", "Ukuran file sertifikat maksimal 10 MB", nil)
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	allowedExts := map[string]bool{
+		".pdf":  true,
+		".png":  true,
+		".jpg":  true,
+		".jpeg": true,
+		".webp": true,
+	}
+	if !allowedExts[ext] {
+		response.Error(c, http.StatusBadRequest, "INVALID_FILE_TYPE", "Format file harus berupa PDF, PNG, JPG, JPEG, atau WEBP", nil)
+		return
+	}
+
+	pegawai, err := h.sikUsecase.GetPegawaiByNIP(c.Request.Context(), nip)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	var userID *uuid.UUID
+	if user, uErr := h.userRepo.FindByNIP(c.Request.Context(), nip); uErr == nil && user != nil {
+		idCopy := user.ID
+		userID = &idCopy
+	}
+
+	safeNip := unsafeFilenameRe.ReplaceAllString(pegawai.NIP, "_")
+	safeOriginalName := unsafeFilenameRe.ReplaceAllString(filepath.Base(fileHeader.Filename), "_")
+	if len(safeOriginalName) > 100 {
+		safeOriginalName = safeOriginalName[len(safeOriginalName)-100:]
+	}
+
+	certID := uuid.New()
+	storedFileName := fmt.Sprintf("%s_%s", certID.String()[:8], safeOriginalName)
+	relDir := filepath.Join("uploads", "practitioner-certificates", safeNip)
+	if mkErr := os.MkdirAll(relDir, 0o755); mkErr != nil {
+		response.Error(c, http.StatusInternalServerError, "STORAGE_ERROR", "Gagal menyiapkan direktori penyimpanan sertifikat", mkErr.Error())
+		return
+	}
+
+	fullPath := filepath.Join(relDir, storedFileName)
+	if saveErr := c.SaveUploadedFile(fileHeader, fullPath); saveErr != nil {
+		response.Error(c, http.StatusInternalServerError, "UPLOAD_FAILED", "Gagal menyimpan file sertifikat", saveErr.Error())
+		return
+	}
+
+	fileURL := fmt.Sprintf("/uploads/practitioner-certificates/%s/%s", safeNip, storedFileName)
+	mimeType := fileHeader.Header.Get("Content-Type")
+	if mimeType == "" {
+		if ext == ".pdf" {
+			mimeType = "application/pdf"
+		} else {
+			mimeType = "image/" + strings.TrimPrefix(ext, ".")
+		}
+	}
+
+	cert := &userdomain.PractitionerCertificate{
+		ID:          certID,
+		NIP:         nip,
+		UserID:      userID,
+		Title:       title,
+		Description: description,
+		FileName:    fileHeader.Filename,
+		FileURL:     fileURL,
+		FileSize:    fileHeader.Size,
+		MimeType:    mimeType,
+	}
+
+	if createErr := h.userRepo.CreateCertificate(c.Request.Context(), cert); createErr != nil {
+		_ = os.Remove(fullPath)
+		response.Error(c, http.StatusInternalServerError, "CREATE_CERT_FAILED", "Gagal menyimpan data sertifikat ke database", createErr.Error())
+		return
+	}
+
+	response.JSON(c, http.StatusCreated, "Sertifikat praktisi berhasil diunggah", cert)
+}
+
+// DeletePractitionerCertificate deletes an uploaded practitioner certificate by ID.
+func (h *SIKHandler) DeletePractitionerCertificate(c *gin.Context) {
+	nip := strings.TrimSpace(c.Param("nip"))
+	certIDStr := strings.TrimSpace(c.Param("certId"))
+
+	certID, err := uuid.Parse(certIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "INVALID_CERT_ID", "ID sertifikat tidak valid", nil)
+		return
+	}
+
+	cert, err := h.userRepo.FindCertificateByID(c.Request.Context(), certID)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	if nip != "" && cert.NIP != nip {
+		response.Error(c, http.StatusForbidden, "FORBIDDEN", "Sertifikat tidak sesuai dengan NIP pegawai", nil)
+		return
+	}
+
+	if delErr := h.userRepo.DeleteCertificate(c.Request.Context(), certID); delErr != nil {
+		response.Error(c, http.StatusInternalServerError, "DELETE_FAILED", "Gagal menghapus sertifikat", delErr.Error())
+		return
+	}
+
+	if strings.HasPrefix(cert.FileURL, "/uploads/") {
+		diskPath := filepath.FromSlash(strings.TrimPrefix(cert.FileURL, "/"))
+		_ = os.Remove(diskPath)
+	}
+
+	response.JSON(c, http.StatusOK, "Sertifikat praktisi berhasil dihapus", gin.H{
+		"id":  certID,
+		"nip": cert.NIP,
 	})
 }
 

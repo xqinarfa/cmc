@@ -1,10 +1,11 @@
 import { Navbar, Footer } from "@/components/common";
 import {
   HeroSection,
-  ServicesSection,
-  DashboardShowcase,
+  // ServicesSection,
+  // DashboardShowcase,
   CaraKerjaSection,
-  CtaBanner,
+  // CtaBanner,
+  FaqSection,
 } from "@/components/landing";
 
 export default function Home() {
@@ -13,10 +14,11 @@ export default function Home() {
       <Navbar />
       <main className="flex-1">
         <HeroSection />
-        <ServicesSection />
-        <DashboardShowcase />
+        {/* <ServicesSection /> */}
+        {/* <DashboardShowcase /> */}
         <CaraKerjaSection />
-        <CtaBanner />
+        {/* <CtaBanner /> */}
+        <FaqSection />
       </main>
       <Footer />
     </div>

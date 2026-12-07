@@ -43,11 +43,16 @@ type Pegawai struct {
 	AtasanLangsungNIP      string    `json:"atasan_langsung_nip,omitempty" gorm:"column:atasan_langsung_nip"`
 	AtasanLangsungNama     string    `json:"atasan_langsung_nama,omitempty" gorm:"column:atasan_langsung_nama"`
 	AtasanLangsungJabatan  string    `json:"atasan_langsung_jabatan,omitempty" gorm:"column:atasan_langsung_jabatan"`
-	MasaKerjaTahun         int       `json:"masa_kerja_tahun" gorm:"column:masa_kerja_tahun;default:0"`
-	MasaKerjaBulan         int       `json:"masa_kerja_bulan" gorm:"column:masa_kerja_bulan;default:0"`
-	SystemRole             string    `json:"system_role,omitempty" gorm:"-"`
-	CreatedAt              time.Time `json:"created_at" gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt              time.Time `json:"updated_at" gorm:"column:updated_at;autoUpdateTime"`
+	MasaKerjaTahun          int       `json:"masa_kerja_tahun" gorm:"column:masa_kerja_tahun;default:0"`
+	MasaKerjaBulan          int       `json:"masa_kerja_bulan" gorm:"column:masa_kerja_bulan;default:0"`
+	SystemRole              string    `json:"system_role,omitempty" gorm:"-"`
+	IsCoach                 bool      `json:"is_coach" gorm:"-"`
+	IsMentor                bool      `json:"is_mentor" gorm:"-"`
+	IsConsultant            bool      `json:"is_consultant" gorm:"-"`
+	IsPractitionerAvailable bool      `json:"is_practitioner_available" gorm:"-"`
+	CertificatesCount       int       `json:"certificates_count" gorm:"-"`
+	CreatedAt               time.Time `json:"created_at" gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt               time.Time `json:"updated_at" gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName overrides the table name for GORM.
@@ -88,6 +93,7 @@ type PegawaiFilter struct {
 	SatuanKerja       string `json:"satuan_kerja"`
 	Eselon            string `json:"eselon"`
 	StatusKepegawaian string `json:"status_kepegawaian"`
+	StructuralOnly    bool   `json:"structural_only"`
 }
 
 // SIKReferensiItem represents an aggregated item count in SIK.
@@ -107,6 +113,14 @@ type SIKReferensi struct {
 	SubUnitKerja []SIKReferensiItem `json:"sub_unit_kerja"`
 }
 
+// SIKSummaryStats holds fast aggregate KPI counts for Master Pegawai overview cards.
+type SIKSummaryStats struct {
+	Total      int64 `json:"total"`
+	PNSCount   int64 `json:"pns_count"`
+	PPPKCount  int64 `json:"pppk_count"`
+	UnitsCount int64 `json:"units_count"`
+}
+
 // UnitSyncResult represents the sync outcome for a specific Unit Kerja.
 type UnitSyncResult struct {
 	UnitKerjaID   string `json:"unit_kerja_id"`
@@ -120,6 +134,65 @@ type UnitSyncResult struct {
 type SIKSyncRequest struct {
 	UnitKerjaIDs   []string `json:"unit_kerja_ids,omitempty"`
 	UnitKerjaNames []string `json:"unit_kerja_names,omitempty"`
+}
+
+// SIKPegawaiLookupRequest holds criteria to search live employee records directly from SIK Kemenhub SOAP.
+type SIKPegawaiLookupRequest struct {
+	NIP       string `json:"nip,omitempty"`
+	Nama      string `json:"nama,omitempty"`
+	UnitKerja string `json:"unit_kerja,omitempty"`
+}
+
+// SIKPegawaiLookupItem represents a candidate employee returned from live SIK search before syncing.
+type SIKPegawaiLookupItem struct {
+	Pegawai       Pegawai `json:"pegawai"`
+	AlreadyExists bool    `json:"already_exists"`
+	NameMatched   bool    `json:"name_matched"`
+}
+
+// SIKPegawaiLookupResult wraps candidate employees returned from SIK lookup.
+type SIKPegawaiLookupResult struct {
+	Items         []SIKPegawaiLookupItem `json:"items"`
+	Total         int                    `json:"total"`
+	Source        string                 `json:"source"`
+	SearchedScope string                 `json:"searched_scope"`
+	Hint          string                 `json:"hint,omitempty"`
+}
+
+// SIKIndividualSyncRequest holds target employee NIP(s) and/or name to sync from SIK into the application.
+type SIKIndividualSyncRequest struct {
+	NIP       string   `json:"nip,omitempty"`
+	Nama      string   `json:"nama,omitempty"`
+	NIPs      []string `json:"nips,omitempty"`
+	UnitKerja string   `json:"unit_kerja,omitempty"`
+}
+
+// SIKIndividualSyncItem represents a single synced employee outcome.
+type SIKIndividualSyncItem struct {
+	Pegawai       Pegawai  `json:"pegawai"`
+	Action        string   `json:"action"` // "INSERT", "UPDATE", "UNCHANGED"
+	ChangedFields []string `json:"changed_fields,omitempty"`
+}
+
+// SIKIndividualSyncFailedItem represents an employee that failed to sync.
+type SIKIndividualSyncFailedItem struct {
+	NIP    string `json:"nip,omitempty"`
+	Nama   string `json:"nama,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// SIKIndividualSyncResult represents the result of syncing one or more specific employees from SIK.
+type SIKIndividualSyncResult struct {
+	Synced         []SIKIndividualSyncItem       `json:"synced"`
+	Failed         []SIKIndividualSyncFailedItem `json:"failed,omitempty"`
+	TotalSynced    int                           `json:"total_synced"`
+	TotalInserted  int                           `json:"total_inserted"`
+	TotalUpdated   int                           `json:"total_updated"`
+	TotalUnchanged int                           `json:"total_unchanged"`
+	Source         string                        `json:"source"`
+	SyncedAt       time.Time                     `json:"synced_at"`
+	Message        string                        `json:"message"`
+	HistoryID      string                        `json:"history_id,omitempty"`
 }
 
 // SIKSyncResult represents the result of SIK synchronization.
@@ -258,12 +331,14 @@ func (SIKSyncHistory) TableName() string {
 
 // SIKRepository defines data access contracts for the SIK module.
 type SIKRepository interface {
+	EnsureIndexes(ctx context.Context) error
 	FindByNIP(ctx context.Context, nip string) (*Pegawai, error)
 	FindAll(ctx context.Context, query string, limit, offset int) ([]Pegawai, int64, error)
 	FilterPegawai(ctx context.Context, filter PegawaiFilter, limit, offset int) ([]Pegawai, int64, error)
 	FindByUnitKerja(ctx context.Context, unitKerja string) ([]Pegawai, error)
 	FindBySatuanKerja(ctx context.Context, satuanKerja string) ([]Pegawai, error)
 	GetReferensi(ctx context.Context) (*SIKReferensi, error)
+	GetSummaryCounts(ctx context.Context) (*SIKSummaryStats, error)
 	Save(ctx context.Context, pegawai *Pegawai) error
 	SaveWithAudit(ctx context.Context, pegawai *Pegawai) (action string, changedFields []string, err error)
 	Count(ctx context.Context) (int64, error)
@@ -283,8 +358,11 @@ type SIKUsecase interface {
 	ListPegawaiByUnit(ctx context.Context, unitKerja string) ([]Pegawai, error)
 	ListPegawaiBySatker(ctx context.Context, satuanKerja string) ([]Pegawai, error)
 	GetReferensi(ctx context.Context) (*SIKReferensi, error)
+	GetSummaryCounts(ctx context.Context) (*SIKSummaryStats, error)
 	SyncMaster(ctx context.Context) (*SIKSyncResult, error)
 	SyncUnits(ctx context.Context, unitIDs []string, unitNames []string) (*SIKSyncResult, error)
+	LookupPegawaiSIK(ctx context.Context, req SIKPegawaiLookupRequest) (*SIKPegawaiLookupResult, error)
+	SyncPegawaiIndividual(ctx context.Context, req SIKIndividualSyncRequest, triggeredByNIP, triggeredByName string) (*SIKIndividualSyncResult, error)
 
 	// Sync History contracts
 	ListSyncHistories(ctx context.Context, limit, offset int, status string) ([]SIKSyncHistory, int64, error)

@@ -32,7 +32,7 @@ export default function CaraKerjaSection() {
   ];
 
   return (
-    <section id="cara-kerja" className="py-24 bg-white">
+    <section id="cara-kerja" className="py-48 bg-gray-50">
       <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 xl:px-[80px]">
         <div className="text-center max-w-2xl mx-auto mb-16">
           <h2 className="text-3xl sm:text-4xl font-black text-[#0f172a] tracking-tight">
@@ -52,11 +52,7 @@ export default function CaraKerjaSection() {
               {/* Icon Container with Badge */}
               <div className="relative mb-6">
                 <div className="w-16 h-16 rounded-2xl bg-[#eff6ff] shadow-sm flex items-center justify-center transition-transform group-hover:scale-110">
-                  <img
-                    src={step.icon}
-                    alt={step.title}
-                    className="w-8 h-8"
-                  />
+                  <img src={step.icon} alt={step.title} className="w-8 h-8" />
                 </div>
                 <div className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#dbeafe] border-2 border-white flex items-center justify-center">
                   <span className="text-[11px] font-black text-[#1d4ed8]">

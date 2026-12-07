@@ -3,10 +3,22 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 
-export default function SesiBaruHero() {
+interface SesiBaruHeroProps {
+  title?: string;
+  subtitle?: string;
+  breadcrumbLabel?: string;
+  detailHref?: string;
+}
+
+export default function SesiBaruHero({
+  title = "Catat Sesi Baru",
+  subtitle = "Isi data sesi Coaching atau Mentoring yang akan atau sudah Anda laksanakan.",
+  breadcrumbLabel = "Catat Sesi Baru",
+  detailHref,
+}: SesiBaruHeroProps) {
   return (
     <section
-      className="relative w-full overflow-hidden pt-6 pb-20 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
+      className="relative w-full overflow-hidden pt-24 pb-28 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
       style={{
         backgroundImage:
           "linear-gradient(134.65deg, rgb(10, 34, 68) 0%, rgb(13, 44, 84) 45%, rgb(11, 58, 107) 100%)",
@@ -51,7 +63,7 @@ export default function SesiBaruHero() {
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="flex items-center gap-2 text-[12.5px] leading-[18.75px]"
+          className="flex items-center gap-2 text-[12.5px] leading-[18.75px] flex-wrap"
         >
           <Link
             href="/dashboard"
@@ -66,8 +78,19 @@ export default function SesiBaruHero() {
           >
             Sesi
           </Link>
+          {detailHref && (
+            <>
+              <span className="text-white/40">/</span>
+              <Link
+                href={detailHref}
+                className="text-white/70 hover:text-white transition-colors"
+              >
+                Detail Sesi
+              </Link>
+            </>
+          )}
           <span className="text-white/40">/</span>
-          <span className="text-white font-medium">Catat Sesi Baru</span>
+          <span className="text-white font-medium">{breadcrumbLabel}</span>
         </motion.nav>
 
         {/* Page Heading (Figma Node 832:55) */}
@@ -78,11 +101,10 @@ export default function SesiBaruHero() {
           className="flex flex-col gap-1 max-w-[560px] pb-3"
         >
           <h1 className="text-[22px] font-bold text-white tracking-[-0.4px] leading-[33px]">
-            Catat Sesi Baru
+            {title}
           </h1>
           <p className="text-[13.5px] text-white/85 leading-[20.25px]">
-            Isi data sesi Coaching atau Mentoring yang akan atau sudah Anda
-            laksanakan.
+            {subtitle}
           </p>
         </motion.div>
       </div>

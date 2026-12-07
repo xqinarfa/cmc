@@ -7,6 +7,8 @@ import {
   searchSikPegawai,
   fetchSikSyncHistories,
   fetchSikSyncHistoryDetail,
+  lookupSikPegawaiLive,
+  syncSikPegawaiIndividual,
 } from "@/lib/api/sik";
 
 describe("SIK API Client", () => {
@@ -263,6 +265,104 @@ describe("SIK API Client", () => {
     expect(url).toContain("/api/v1/sik/sync-history/sync-20261117-001");
     expect(result).not.toBeNull();
     expect(result?.changes_log).toHaveLength(1);
+  });
+
+  it("lookupSikPegawaiLive should call POST /api/v1/sik/pegawai/lookup with nip and nama", async () => {
+    const mockLookup = {
+      items: [
+        {
+          pegawai: {
+            nip: "197311041997032001",
+            nama: "Dr. RR GLORIANI NOVITA CHRISTIN, ST., M.T.",
+            unit_kerja: "Pusat Pengembangan Sumber Daya Manusia Perhubungan Darat",
+          },
+          already_exists: false,
+          name_matched: true,
+        },
+      ],
+      total: 1,
+      source: "SIK Kemenhub SOAP",
+      searched_scope: "Pencarian langsung NIP 197311041997032001 di seluruh SIK Kemenhub",
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        message: "Ditemukan 1 pegawai di SIK Kemenhub",
+        data: mockLookup,
+      }),
+    });
+
+    const result = await lookupSikPegawaiLive({
+      nip: "197311041997032001",
+      nama: "Gloriani",
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = vi.mocked(global.fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/sik/pegawai/lookup");
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body as string)).toEqual({
+      nip: "197311041997032001",
+      nama: "Gloriani",
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.items).toHaveLength(1);
+    expect(result.data?.items[0].already_exists).toBe(false);
+  });
+
+  it("lookupSikPegawaiLive should return validation error if both nip and nama are empty", async () => {
+    global.fetch = vi.fn();
+    const result = await lookupSikPegawaiLive({ nip: "  ", nama: "" });
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+  });
+
+  it("syncSikPegawaiIndividual should call POST /api/v1/sik/pegawai/sync with selected nips", async () => {
+    const mockSync = {
+      synced: [
+        {
+          pegawai: {
+            nip: "197311041997032001",
+            nama: "Dr. RR GLORIANI NOVITA CHRISTIN, ST., M.T.",
+          },
+          action: "INSERT",
+        },
+      ],
+      total_synced: 1,
+      total_inserted: 1,
+      total_updated: 0,
+      total_unchanged: 0,
+      source: "SIK Kemenhub SOAP",
+      synced_at: new Date().toISOString(),
+      message: "Sinkronisasi pegawai selesai: 1 berhasil (1 baru, 0 diperbarui, 0 sudah terbaru)",
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        message: mockSync.message,
+        data: mockSync,
+      }),
+    });
+
+    const result = await syncSikPegawaiIndividual({
+      nips: ["197311041997032001"],
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = vi.mocked(global.fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/sik/pegawai/sync");
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body as string)).toEqual({
+      nips: ["197311041997032001"],
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.total_inserted).toBe(1);
   });
 });
 

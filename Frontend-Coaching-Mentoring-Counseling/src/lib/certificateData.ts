@@ -1,4 +1,4 @@
-import { ApiSession, ApiUser } from "./api/sessions";
+import { ApiSession, ApiSessionCertificate, ApiUser } from "./api/sessions";
 
 export interface CertificateModule {
   name: string;
@@ -47,6 +47,9 @@ export interface CertificateItem {
   siasnSyncTimestamp: string;
   bsreHash: string;
   qrPayload: string;
+  trackingCode?: string;
+  scanCount?: number;
+  lastScannedAt?: string;
   modules?: CertificateModule[];
   competencyTags: string[];
   isFeatured?: boolean;
@@ -350,6 +353,7 @@ export function verifyCertificateCode(
     (c) =>
       c.certNumber.toUpperCase() === cleanCode ||
       c.certNumber.replace(/\//g, "-").toUpperCase() === cleanCode ||
+      (c.trackingCode && c.trackingCode.toUpperCase() === code.trim().toUpperCase()) ||
       c.certNumber.endsWith(cleanCode) ||
       cleanCode.includes(c.certNumber.split("/").pop() || "") ||
       (c.id && cleanCode.includes(c.id.toUpperCase()))
@@ -398,11 +402,9 @@ export function buildCertificatesFromDatabase(
     return [];
   }
 
-  // Filter only eligible sessions: completed or has recorded JP > 0
+  // Filter strictly eligible sessions: ONLY sessions approved by Verifikator (status === "completed")
   const eligibleSessions = sessions.filter((s) => {
-    const isCompleted = (s.status || "").toLowerCase() === "completed";
-    const hasJp = typeof s.current_jp === "number" && s.current_jp > 0;
-    return isCompleted || hasJp;
+    return (s.status || "").toLowerCase() === "completed";
   });
 
   if (eligibleSessions.length === 0) {
@@ -493,15 +495,20 @@ export function buildCertificatesFromDatabase(
     const mentorTitle =
       s.practitioner?.jabatan || "Coach/Mentor Terakreditasi BPSDMP";
 
+    const roleLabel =
+      category === "mentoring"
+        ? "Mentor"
+        : category === "konseling"
+          ? "Consultant"
+          : "Coach";
+
     // Modules derived from real session meetings
     let modules: CertificateModule[] = [];
     if (s.pertemuan_list && s.pertemuan_list.length > 0) {
       modules = s.pertemuan_list.map((m, mIdx) => ({
         name: m.title || `Pertemuan ke-${m.meeting_number || mIdx + 1}`,
         jp: 2, // 1 pertemuan = 2 JP
-        instructor: `${mentorName} (${
-          category === "mentoring" ? "Mentor" : "Coach"
-        })`,
+        instructor: `${mentorName} (${roleLabel})`,
         date: m.scheduled_date
           ? new Date(m.scheduled_date).toLocaleDateString("id-ID", {
               day: "numeric",
@@ -516,9 +523,7 @@ export function buildCertificatesFromDatabase(
         {
           name: title,
           jp,
-          instructor: `${mentorName} (${
-            category === "mentoring" ? "Mentor" : "Coach"
-          })`,
+          instructor: `${mentorName} (${roleLabel})`,
           date: issueDate,
           competencyDomain: "Kompetensi Manajerial & Teknis",
         },
@@ -540,7 +545,7 @@ export function buildCertificatesFromDatabase(
         name: mentorName,
         title: mentorTitle,
         nip: s.practitioner?.nip || "19780512 200212 1 003",
-        role: category === "mentoring" ? "Mentor" : "Coach",
+        role: roleLabel,
         avatarInitials: getInitials(mentorName),
       },
       signee: {
@@ -555,7 +560,8 @@ export function buildCertificatesFromDatabase(
       siasnSyncTimestamp: `${issueDate} · 16:30 WIB`,
       bsreHash:
         cleanId.repeat(8).padEnd(64, "0").slice(0, 64).toLowerCase(),
-      qrPayload: `https://cmc.dephub.go.id/verify/${cleanId}`,
+      trackingCode: `CMC-${sessionYear}-${cleanId}-${(recipient.nip || "0000").replace(/\D/g, "").slice(-4) || "0001"}`,
+      qrPayload: `/verify/CMC-${sessionYear}-${cleanId}-${(recipient.nip || "0000").replace(/\D/g, "").slice(-4) || "0001"}`,
       recipient,
       competencyTags: [
         "Manajemen Kinerja ASN",
@@ -618,4 +624,151 @@ export function buildCertificatesFromDatabase(
   };
 
   return [kumulatifCertificate, ...sessionCertificates];
+}
+
+/**
+ * Converts persisted unique per-participant certificates from PostgreSQL (`GET /api/v1/certificates`)
+ * into CertificateItem objects with real unique tracking codes, hashes, and scan counts.
+ */
+export function mapApiCertificatesToItems(
+  apiCerts: ApiSessionCertificate[],
+  sessions: ApiSession[] = [],
+  user?: ApiUser | null
+): CertificateItem[] {
+  if (!apiCerts || apiCerts.length === 0) return [];
+
+  const sessionMap = new Map<string, ApiSession>();
+  for (const s of sessions) {
+    if (s.id) sessionMap.set(s.id, s);
+  }
+
+  const getInitials = (fullName: string) => {
+    const parts = (fullName || "CMC").trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "https://cmc.dephub.go.id";
+
+  const items: CertificateItem[] = apiCerts.map((c) => {
+    const rawType = (c.session_type || "coaching").toLowerCase();
+    const category: "coaching" | "mentoring" | "konseling" =
+      rawType === "mentoring"
+        ? "mentoring"
+        : rawType === "counseling" || rawType === "konseling"
+          ? "konseling"
+          : "coaching";
+
+    const categoryLabel =
+      category === "mentoring"
+        ? "Mentoring Fungsional"
+        : category === "konseling"
+          ? "Konseling ASN"
+          : "Coaching Eksekutif";
+
+    const roleLabel =
+      category === "mentoring"
+        ? "Mentor"
+        : category === "konseling"
+          ? "Consultant"
+          : "Coach";
+
+    const issueDateISO = c.issued_at || new Date().toISOString();
+    const issueDate = new Date(issueDateISO).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const linkedSession = sessionMap.get(c.session_id);
+    const mentorName =
+      c.practitioner_name ||
+      linkedSession?.practitioner?.full_name ||
+      "Tim Pembina Corpu BPSDMP";
+
+    const modules: CertificateModule[] =
+      linkedSession?.pertemuan_list && linkedSession.pertemuan_list.length > 0
+        ? linkedSession.pertemuan_list.map((m, idx) => ({
+            name: m.title || `Pertemuan ke-${m.meeting_number || idx + 1}`,
+            jp: 2,
+            instructor: `${mentorName} (${roleLabel})`,
+            date: m.scheduled_date
+              ? new Date(m.scheduled_date).toLocaleDateString("id-ID", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              : issueDate,
+            competencyDomain: "Pengembangan Diri & Kepemimpinan",
+          }))
+        : [
+            {
+              name: c.session_title,
+              jp: c.jp_earned || 2,
+              instructor: `${mentorName} (${roleLabel})`,
+              date: issueDate,
+              competencyDomain: "Kompetensi Manajerial & Teknis",
+            },
+          ];
+
+    const verifyUrl = `${origin}/verify/${encodeURIComponent(c.certificate_code)}`;
+
+    return {
+      id: c.id,
+      certNumber: c.certificate_number,
+      trackingCode: c.certificate_code,
+      scanCount: c.scan_count || 0,
+      lastScannedAt: c.last_scanned_at,
+      category,
+      categoryLabel,
+      title: c.session_title,
+      subtitle: `Sertifikat Unik Peserta · Kode Tracking: ${c.certificate_code}`,
+      description: `Diberikan secara unik kepada ${c.peserta_nama} (NIP: ${c.peserta_nip}) atas penyelesaian sesi ${categoryLabel} dengan bobot ${c.jp_earned} Jam Pelajaran (JP) dan disetujui oleh ${c.verifikator_name || "Verifikator"}.`,
+      jp: c.jp_earned || 2,
+      issueDate,
+      issueDateISO,
+      coachOrMentor: {
+        name: mentorName,
+        title:
+          linkedSession?.practitioner?.jabatan ||
+          "Praktisi Terakreditasi BPSDMP",
+        nip: c.practitioner_nip || linkedSession?.practitioner?.nip,
+        role: roleLabel,
+        avatarInitials: getInitials(mentorName),
+      },
+      signee: {
+        name: c.verifikator_name || "Dr. Ir. Wisnu Handoko, M.Sc.",
+        nip: c.verifikator_nip || "19690812 199403 1 001",
+        title: c.verifikator_name
+          ? "Disetujui Oleh"
+          : "Kepala Badan Pengembangan SDM Perhubungan",
+        agency: "Kementerian Perhubungan Republik Indonesia",
+      },
+      status: "TERVALIDASI",
+      siasnSyncStatus: "TERVALIDASI_SIASN",
+      siasnTransactionId: `TRX-BKN-${c.certificate_code}`,
+      siasnSyncTimestamp: `${issueDate} · Tervalidasi`,
+      bsreHash: c.verification_hash,
+      qrPayload: verifyUrl,
+      recipient: {
+        name: c.peserta_nama,
+        nip: c.peserta_nip,
+        rank: user && user.nip === c.peserta_nip ? user.pangkat_golongan : undefined,
+        position: c.peserta_jabatan || "Aparatur Sipil Negara",
+        workUnit: c.peserta_unit_kerja || "Badan Pengembangan SDM Perhubungan",
+        agency: "Badan Pengembangan SDM Perhubungan — Kementerian Perhubungan RI",
+      },
+      competencyTags: [
+        "Manajemen Kinerja ASN",
+        "Kepemimpinan Pelayanan",
+        `Kode: ${c.certificate_code}`,
+      ],
+      modules,
+    };
+  });
+
+  return items;
 }

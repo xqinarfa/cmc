@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/kalanara/cmc-backend/internal/config"
 	sikdomain "github.com/kalanara/cmc-backend/internal/modules/sik/domain"
@@ -94,13 +97,39 @@ func (u *sikUsecase) GetReferensi(ctx context.Context) (*sikdomain.SIKReferensi,
 	return u.sikRepo.GetReferensi(ctx)
 }
 
+func (u *sikUsecase) GetSummaryCounts(ctx context.Context) (*sikdomain.SIKSummaryStats, error) {
+	return u.sikRepo.GetSummaryCounts(ctx)
+}
+
 // resolveKantorInfo resolves an identifier or name into an official SIK (kode_kantor, nama_kantor).
 func (u *sikUsecase) resolveKantorInfo(ctx context.Context, input string) (kodeKantor string, namaKantor string) {
 	trimmed := strings.TrimSpace(input)
 	lower := strings.ToLower(trimmed)
 
-	// If it's already a 15-character code
-	if len(trimmed) == 15 && strings.HasPrefix(trimmed, "008") {
+	// 1. Check ref_unit_kerja repository first (covers all 620+ Kemenhub offices)
+	if u.unitRepo != nil && trimmed != "" {
+		if unit, err := u.unitRepo.FindByID(ctx, trimmed); err == nil && unit != nil && len(unit.Kode) == 15 {
+			return unit.Kode, unit.Nama
+		}
+		if unit, err := u.unitRepo.FindByNama(ctx, trimmed); err == nil && unit != nil && len(unit.Kode) == 15 {
+			return unit.Kode, unit.Nama
+		}
+		if units, err := u.unitRepo.FindAll(ctx, "", trimmed); err == nil {
+			for _, unit := range units {
+				if len(unit.Kode) == 15 && (strings.EqualFold(unit.Kode, trimmed) || strings.EqualFold(unit.Nama, trimmed)) {
+					return unit.Kode, unit.Nama
+				}
+			}
+			for _, unit := range units {
+				if len(unit.Kode) == 15 {
+					return unit.Kode, unit.Nama
+				}
+			}
+		}
+	}
+
+	// 2. If it's already a 15-character code
+	if len(trimmed) == 15 {
 		switch trimmed {
 		case "008006000000000":
 			return trimmed, "Pusat Pengembangan Sumber Daya Manusia Aparatur Perhubungan"
@@ -380,4 +409,399 @@ func (u *sikUsecase) ListSyncHistories(ctx context.Context, limit, offset int, s
 
 func (u *sikUsecase) GetSyncHistoryByID(ctx context.Context, id string) (*sikdomain.SIKSyncHistory, error) {
 	return u.sikRepo.FindSyncHistoryByID(ctx, id)
+}
+
+// normalizeNameForMatch removes punctuation and collapses whitespace for flexible name matching.
+func normalizeNameForMatch(s string) string {
+	replacer := strings.NewReplacer(".", " ", ",", " ", "-", " ", "'", "", "`", "")
+	cleaned := replacer.Replace(strings.ToLower(strings.TrimSpace(s)))
+	return strings.Join(strings.Fields(cleaned), " ")
+}
+
+// matchesNameQuery checks whether every token in query appears in fullName (case/punctuation insensitive).
+func matchesNameQuery(fullName, query string) bool {
+	normQuery := normalizeNameForMatch(query)
+	if normQuery == "" {
+		return true
+	}
+	normTarget := normalizeNameForMatch(fullName)
+	for _, token := range strings.Fields(normQuery) {
+		if !strings.Contains(normTarget, token) {
+			return false
+		}
+	}
+	return true
+}
+
+// matchesNIPQuery checks if targetNIP contains cleanNIP (or exact match).
+func matchesNIPQuery(targetNIP, queryNIP string) bool {
+	cleanQuery := strings.ReplaceAll(strings.TrimSpace(queryNIP), " ", "")
+	if cleanQuery == "" {
+		return true
+	}
+	return strings.Contains(strings.TrimSpace(targetNIP), cleanQuery)
+}
+
+// LookupPegawaiSIK searches employee candidates live in SIK Kemenhub SOAP by NIP, Nama, and optional UnitKerja.
+func (u *sikUsecase) LookupPegawaiSIK(ctx context.Context, req sikdomain.SIKPegawaiLookupRequest) (*sikdomain.SIKPegawaiLookupResult, error) {
+	if u.soapClient == nil {
+		return nil, fmt.Errorf("layanan SOAP SIK belum terkonfigurasi")
+	}
+
+	cleanNIP := strings.ReplaceAll(strings.TrimSpace(req.NIP), " ", "")
+	cleanNama := strings.TrimSpace(req.Nama)
+	cleanUnit := strings.TrimSpace(req.UnitKerja)
+	if strings.EqualFold(cleanUnit, "all") {
+		cleanUnit = ""
+	}
+
+	if cleanNIP == "" && cleanNama == "" {
+		return nil, fmt.Errorf("masukkan NIP atau Nama pegawai yang ingin dicari di SIK")
+	}
+
+	sourceLabel := fmt.Sprintf("SIK Kemenhub SOAP (%s)", u.sikCfg.Username)
+	resultMap := make(map[string]sikdomain.SIKPegawaiLookupItem)
+	var searchedScope string
+	var hint string
+
+	addCandidate := func(p sikdomain.Pegawai) {
+		if p.NIP == "" {
+			return
+		}
+		if _, exists := resultMap[p.NIP]; exists {
+			return
+		}
+		existing, err := u.sikRepo.FindByNIP(ctx, p.NIP)
+		alreadyExists := err == nil && existing != nil
+		nameMatched := matchesNameQuery(p.FormatNamaLengkap(), cleanNama) || matchesNameQuery(p.Nama, cleanNama)
+		resultMap[p.NIP] = sikdomain.SIKPegawaiLookupItem{
+			Pegawai:       p,
+			AlreadyExists: alreadyExists,
+			NameMatched:   nameMatched,
+		}
+	}
+
+	// 1. Direct lookup via get_pegawai_by_nip when NIP is provided (searches across ALL Kemenhub)
+	if cleanNIP != "" {
+		raw, err := u.soapClient.GetPegawaiByNIP(ctx, cleanNIP)
+		if err == nil && raw != nil {
+			p := u.mapSOAPToPegawai(*raw)
+			if p.NIP != "" {
+				addCandidate(p)
+				searchedScope = fmt.Sprintf("Pencarian langsung NIP %s di seluruh SIK Kemenhub", cleanNIP)
+			}
+		} else {
+			slog.Info("SIK GetPegawaiByNIP returned no direct match", "nip", cleanNIP, "error", err)
+		}
+	}
+
+	// 2. If direct NIP lookup returned nothing (e.g. searching by Nama only, or partial NIP), search by office/BPSDM + local DB
+	if len(resultMap) == 0 {
+		if cleanUnit != "" {
+			kodeKantor, namaKantor := u.resolveKantorInfo(ctx, cleanUnit)
+			searchedScope = fmt.Sprintf("Pencarian live SIK pada kantor: %s", namaKantor)
+			if namaKantor == "" {
+				searchedScope = fmt.Sprintf("Pencarian live SIK pada kode kantor: %s", kodeKantor)
+			}
+			rawItems, err := u.soapClient.GetPegawaiPerKantor(ctx, kodeKantor, namaKantor)
+			if err != nil {
+				return nil, fmt.Errorf("gagal mencari pegawai di SIK pada kantor %s: %w", cleanUnit, err)
+			}
+			for _, item := range rawItems {
+				p := u.mapSOAPToPegawai(item)
+				if p.NIP == "" {
+					continue
+				}
+				if p.UnitKerja == "" && namaKantor != "" {
+					p.UnitKerja = namaKantor
+				}
+				if matchesNIPQuery(p.NIP, cleanNIP) && (matchesNameQuery(p.Nama, cleanNama) || matchesNameQuery(p.FormatNamaLengkap(), cleanNama)) {
+					addCandidate(p)
+				}
+			}
+			if len(resultMap) == 0 {
+				hint = "Pegawai tidak ditemukan pada kantor terpilih. Coba ubah pilihan kantor atau masukkan NIP lengkap (18 digit) untuk mencari lintas seluruh Kementerian Perhubungan."
+			}
+		} else {
+			// No unit selected: search core BPSDM offices concurrently in live SIK + local DB matches
+			coreOffices := []struct {
+				Kode string
+				Nama string
+			}{
+				{"008001000000000", "Sekretariat Badan Pengembangan Sumber Daya Manusia Perhubungan"},
+				{"008002000000000", "Pusat Pengembangan Sumber Daya Manusia Perhubungan Darat"},
+				{"008003000000000", "Pusat Pengembangan Sumber Daya Manusia Perhubungan Laut"},
+				{"008004000000000", "Pusat Pengembangan Sumber Daya Manusia Perhubungan Udara"},
+				{"008006000000000", "Pusat Pengembangan Sumber Daya Manusia Aparatur Perhubungan"},
+			}
+
+			searchedScope = "Pencarian live SIK pada 5 kantor utama BPSDM Perhubungan & basis data lokal"
+
+			var wg sync.WaitGroup
+			var mu sync.Mutex
+			var collected []sikdomain.Pegawai
+
+			for _, office := range coreOffices {
+				wg.Add(1)
+				go func(kode, nama string) {
+					defer wg.Done()
+					callCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+					defer cancel()
+					rawItems, err := u.soapClient.GetPegawaiPerKantor(callCtx, kode, nama)
+					if err != nil {
+						slog.Warn("LookupPegawaiSIK office scan failed", "kode_kantor", kode, "error", err)
+						return
+					}
+					var matched []sikdomain.Pegawai
+					for _, item := range rawItems {
+						p := u.mapSOAPToPegawai(item)
+						if p.NIP == "" {
+							continue
+						}
+						if p.UnitKerja == "" {
+							p.UnitKerja = nama
+						}
+						if p.SatuanKerja == "" {
+							p.SatuanKerja = "Badan Pengembangan Sumber Daya Manusia Perhubungan"
+						}
+						if matchesNIPQuery(p.NIP, cleanNIP) && (matchesNameQuery(p.Nama, cleanNama) || matchesNameQuery(p.FormatNamaLengkap(), cleanNama)) {
+							matched = append(matched, p)
+						}
+					}
+					if len(matched) > 0 {
+						mu.Lock()
+						collected = append(collected, matched...)
+						mu.Unlock()
+					}
+				}(office.Kode, office.Nama)
+			}
+
+			wg.Wait()
+			for _, p := range collected {
+				addCandidate(p)
+			}
+
+			// Also check local DB so existing employees from any Kemenhub office can be found & re-synced
+			localQuery := cleanNama
+			if localQuery == "" {
+				localQuery = cleanNIP
+			}
+			if localList, _, err := u.sikRepo.FindAll(ctx, localQuery, 30, 0); err == nil {
+				for _, lp := range localList {
+					if matchesNIPQuery(lp.NIP, cleanNIP) && (matchesNameQuery(lp.Nama, cleanNama) || matchesNameQuery(lp.FormatNamaLengkap(), cleanNama)) {
+						addCandidate(lp)
+					}
+				}
+			}
+
+			if len(resultMap) == 0 {
+				if cleanNIP != "" {
+					hint = "NIP tidak ditemukan di SIK Kemenhub. Pastikan 18 digit NIP sudah benar, atau pilih Kantor/Unit Kerja lalu cari berdasarkan Nama."
+				} else {
+					hint = "Pegawai tidak ditemukan di 5 kantor utama BPSDM. Untuk mencari pegawai dari unit/satker lain se-Kemenhub, masukkan NIP (18 digit) atau pilih Kantor/Unit Kerja terlebih dahulu."
+				}
+			} else if cleanNIP == "" {
+				hint = "Menampilkan hasil dari 5 kantor utama BPSDM & data lokal. Pilih Kantor/Unit Kerja spesifik atau masukkan NIP 18 digit jika pegawai berasal dari instansi lain."
+			}
+		}
+	}
+
+	items := make([]sikdomain.SIKPegawaiLookupItem, 0, len(resultMap))
+	for _, item := range resultMap {
+		items = append(items, item)
+	}
+
+	// Sort: new employees first (not yet in app), then alphabetically by name
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].AlreadyExists != items[j].AlreadyExists {
+			return !items[i].AlreadyExists
+		}
+		return strings.ToLower(items[i].Pegawai.Nama) < strings.ToLower(items[j].Pegawai.Nama)
+	})
+
+	// Cap preview list to 50 items to keep payload fast and clean
+	if len(items) > 50 {
+		items = items[:50]
+	}
+
+	return &sikdomain.SIKPegawaiLookupResult{
+		Items:         items,
+		Total:         len(items),
+		Source:        sourceLabel,
+		SearchedScope: searchedScope,
+		Hint:          hint,
+	}, nil
+}
+
+// SyncPegawaiIndividual fetches and saves specific employee(s) by NIP and/or Nama from SIK into the application DB.
+func (u *sikUsecase) SyncPegawaiIndividual(ctx context.Context, req sikdomain.SIKIndividualSyncRequest, triggeredByNIP, triggeredByName string) (*sikdomain.SIKIndividualSyncResult, error) {
+	if u.soapClient == nil {
+		return nil, fmt.Errorf("layanan SOAP SIK belum terkonfigurasi")
+	}
+
+	startTime := time.Now()
+	seen := make(map[string]bool)
+	var targetNIPs []string
+
+	addNIP := func(raw string) {
+		clean := strings.ReplaceAll(strings.TrimSpace(raw), " ", "")
+		if clean != "" && !seen[clean] {
+			seen[clean] = true
+			targetNIPs = append(targetNIPs, clean)
+		}
+	}
+
+	for _, n := range req.NIPs {
+		addNIP(n)
+	}
+	addNIP(req.NIP)
+
+	// Cache any already-fetched pegawai from lookup (used when user only supplied Nama without NIP)
+	prefetched := make(map[string]sikdomain.Pegawai)
+	if len(targetNIPs) == 0 {
+		if strings.TrimSpace(req.Nama) == "" {
+			return nil, fmt.Errorf("NIP atau Nama pegawai wajib diisi untuk sinkronisasi")
+		}
+		lookupRes, err := u.LookupPegawaiSIK(ctx, sikdomain.SIKPegawaiLookupRequest{
+			Nama:      req.Nama,
+			UnitKerja: req.UnitKerja,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(lookupRes.Items) == 0 {
+			return nil, fmt.Errorf("pegawai dengan nama '%s' tidak ditemukan di SIK Kemenhub", strings.TrimSpace(req.Nama))
+		}
+		for _, item := range lookupRes.Items {
+			addNIP(item.Pegawai.NIP)
+			prefetched[item.Pegawai.NIP] = item.Pegawai
+			if len(targetNIPs) >= 20 {
+				break
+			}
+		}
+	}
+
+	if len(targetNIPs) > 20 {
+		return nil, fmt.Errorf("maksimal 20 pegawai dapat disinkronkan sekaligus")
+	}
+
+	var syncedItems []sikdomain.SIKIndividualSyncItem
+	var failedItems []sikdomain.SIKIndividualSyncFailedItem
+	var changesLog sikdomain.ChangesLogList
+	var totalInserted, totalUpdated, totalUnchanged int
+
+	for _, nip := range targetNIPs {
+		var p sikdomain.Pegawai
+		raw, err := u.soapClient.GetPegawaiByNIP(ctx, nip)
+		if err == nil && raw != nil {
+			p = u.mapSOAPToPegawai(*raw)
+			if p.NIP == "" {
+				p.NIP = nip
+			}
+		} else if cached, ok := prefetched[nip]; ok {
+			p = cached
+		} else {
+			failedItems = append(failedItems, sikdomain.SIKIndividualSyncFailedItem{
+				NIP:    nip,
+				Reason: fmt.Sprintf("Data NIP %s tidak ditemukan di SIK Kemenhub", nip),
+			})
+			continue
+		}
+
+		action, changedFields, saveErr := u.sikRepo.SaveWithAudit(ctx, &p)
+		if saveErr != nil {
+			failedItems = append(failedItems, sikdomain.SIKIndividualSyncFailedItem{
+				NIP:    p.NIP,
+				Nama:   p.Nama,
+				Reason: fmt.Sprintf("Gagal menyimpan ke database: %v", saveErr),
+			})
+			continue
+		}
+
+		switch action {
+		case "INSERT":
+			totalInserted++
+			changesLog = append(changesLog, sikdomain.SyncChangeItem{
+				NIP:       p.NIP,
+				Nama:      p.FormatNamaLengkap(),
+				UnitKerja: p.UnitKerja,
+				Action:    "INSERT",
+				Details:   "Pegawai baru ditambahkan ke aplikasi via sync individu SIK",
+			})
+		case "UPDATE":
+			totalUpdated++
+			changesLog = append(changesLog, sikdomain.SyncChangeItem{
+				NIP:           p.NIP,
+				Nama:          p.FormatNamaLengkap(),
+				UnitKerja:     p.UnitKerja,
+				Action:        "UPDATE",
+				ChangedFields: changedFields,
+				Details:       fmt.Sprintf("Data diperbarui (%s)", strings.Join(changedFields, ", ")),
+			})
+		default:
+			totalUnchanged++
+		}
+
+		syncedItems = append(syncedItems, sikdomain.SIKIndividualSyncItem{
+			Pegawai:       p,
+			Action:        action,
+			ChangedFields: changedFields,
+		})
+	}
+
+	if len(syncedItems) == 0 && len(failedItems) > 0 {
+		return nil, fmt.Errorf("%s", failedItems[0].Reason)
+	}
+
+	sourceLabel := fmt.Sprintf("SIK Kemenhub SOAP (%s)", u.sikCfg.Username)
+	status := "SUCCESS"
+	if len(failedItems) > 0 {
+		status = "PARTIAL"
+	}
+
+	if strings.TrimSpace(triggeredByName) == "" {
+		triggeredByName = "Administrator"
+	}
+
+	msg := fmt.Sprintf(
+		"Sinkronisasi pegawai selesai: %d berhasil (%d baru, %d diperbarui, %d sudah terbaru)",
+		len(syncedItems), totalInserted, totalUpdated, totalUnchanged,
+	)
+
+	historyID := uuid.New().String()
+	history := &sikdomain.SIKSyncHistory{
+		ID:              historyID,
+		SyncType:        "INDIVIDUAL",
+		Status:          status,
+		TriggeredByNIP:  triggeredByNIP,
+		TriggeredByName: triggeredByName,
+		Source:          sourceLabel,
+		TargetUnits:     sikdomain.TargetUnitsList(targetNIPs),
+		TotalFetched:    int64(len(syncedItems)),
+		TotalInserted:   int64(totalInserted),
+		TotalUpdated:    int64(totalUpdated),
+		TotalUnchanged:  int64(totalUnchanged),
+		TotalFailed:     int64(len(failedItems)),
+		DurationMs:      time.Since(startTime).Milliseconds(),
+		Message:         msg,
+		ChangesLog:      changesLog,
+		CreatedAt:       time.Now(),
+	}
+	if err := u.sikRepo.SaveSyncHistory(ctx, history); err != nil {
+		slog.Warn("Failed to record individual SIK sync history", "error", err)
+		historyID = ""
+	}
+
+	return &sikdomain.SIKIndividualSyncResult{
+		Synced:         syncedItems,
+		Failed:         failedItems,
+		TotalSynced:    len(syncedItems),
+		TotalInserted:  totalInserted,
+		TotalUpdated:   totalUpdated,
+		TotalUnchanged: totalUnchanged,
+		Source:         sourceLabel,
+		SyncedAt:       time.Now(),
+		Message:        msg,
+		HistoryID:      historyID,
+	}, nil
 }

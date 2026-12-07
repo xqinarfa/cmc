@@ -44,8 +44,8 @@ COPY --from=builder /bin/migrate /app/migrate
 COPY --from=builder /app/migrations /app/migrations
 COPY --from=builder /app/.env.example /app/.env.example
 
-# Set ownership to unprivileged user
-RUN chown -R appuser:appgroup /app
+# Create persistent uploads directory and set ownership to unprivileged user
+RUN mkdir -p /app/uploads && chown -R appuser:appgroup /app
 
 USER appuser
 

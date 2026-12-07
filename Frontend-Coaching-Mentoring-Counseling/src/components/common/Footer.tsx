@@ -4,7 +4,7 @@ import { ASSETS } from "@/lib/assets";
 export default function Footer() {
   return (
     <footer className="bg-[#0e1937] text-white pt-16 pb-8">
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 xl:px-[80px]">
+      <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24">
         {/* Main Footer Content */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 pb-12 border-b border-white/10">
           {/* Col 1: Logos & Description */}
@@ -36,14 +36,14 @@ export default function Footer() {
             <div className="flex flex-col">
               <span className="text-2xl font-bold tracking-wide">Kemenhub</span>
               <span className="text-xs uppercase tracking-wider text-[#8ec5ff] font-medium">
-                Pusat Pengetahuan Terpadu
+                Coaching, Mentoring &amp; Counselling (CMC)
               </span>
             </div>
 
             <p className="text-sm text-blue-100/70 leading-relaxed">
-              Platform Knowledge Management System (KMS) Kementerian Perhubungan
-              Republik Indonesia untuk mewujudkan budaya berbagi pengetahuan dan
-              kolaborasi antar pegawai.
+              Platform Coaching, Mentoring, dan Counselling (CMC) Kementerian
+              Perhubungan Republik Indonesia untuk mendukung pengembangan
+              kompetensi pegawai secara terstruktur, terukur, dan terintegrasi.
             </p>
           </div>
 

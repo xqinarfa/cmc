@@ -22,6 +22,47 @@ func NewSIKRepository(db *database.DB) *SIKRepository {
 	return &SIKRepository{db: db}
 }
 
+// EnsureIndexes creates non-blocking B-tree indexes on sik_pegawai to accelerate paginated listing, sorting, and filtering.
+func (r *SIKRepository) EnsureIndexes(ctx context.Context) error {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	stmts := []string{
+		`CREATE INDEX IF NOT EXISTS idx_sik_pegawai_nama ON sik_pegawai (nama)`,
+		`CREATE INDEX IF NOT EXISTS idx_sik_pegawai_unit_kerja ON sik_pegawai (unit_kerja)`,
+		`CREATE INDEX IF NOT EXISTS idx_sik_pegawai_satuan_kerja ON sik_pegawai (satuan_kerja)`,
+		`CREATE INDEX IF NOT EXISTS idx_sik_pegawai_sub_unit_kerja ON sik_pegawai (sub_unit_kerja)`,
+		`CREATE INDEX IF NOT EXISTS idx_sik_pegawai_status ON sik_pegawai (status_kepegawaian)`,
+	}
+	for _, stmt := range stmts {
+		if err := r.db.GormDB.WithContext(ctxTimeout).Exec(stmt).Error; err != nil {
+			return fmt.Errorf("failed to ensure sik_pegawai index: %w", err)
+		}
+	}
+	return nil
+}
+
+// GetSummaryCounts returns global employee KPI counts in a single SQL aggregate query.
+func (r *SIKRepository) GetSummaryCounts(ctx context.Context) (*sikdomain.SIKSummaryStats, error) {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	var stats sikdomain.SIKSummaryStats
+	err := r.db.GormDB.WithContext(ctxTimeout).
+		Table("sik_pegawai").
+		Select(`
+			COUNT(*) AS total,
+			COUNT(*) FILTER (WHERE UPPER(TRIM(status_kepegawaian)) = 'PNS') AS pns_count,
+			COUNT(*) FILTER (WHERE UPPER(TRIM(status_kepegawaian)) = 'PPPK') AS pppk_count,
+			COUNT(DISTINCT NULLIF(TRIM(unit_kerja), '')) AS units_count
+		`).
+		Scan(&stats).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to compute sik summary stats: %w", err)
+	}
+	return &stats, nil
+}
+
 func (r *SIKRepository) FindByNIP(ctx context.Context, nip string) (*sikdomain.Pegawai, error) {
 	ctxTimeout, cancel := r.db.WithTimeout(ctx)
 	defer cancel()
@@ -43,8 +84,10 @@ func (r *SIKRepository) FindAll(ctx context.Context, query string, limit, offset
 	ctxTimeout, cancel := r.db.WithTimeout(ctx)
 	defer cancel()
 
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 {
 		limit = 20
+	} else if limit > 100 {
+		limit = 100
 	}
 	if offset < 0 {
 		offset = 0
@@ -94,8 +137,10 @@ func (r *SIKRepository) FilterPegawai(ctx context.Context, filter sikdomain.Pega
 	ctxTimeout, cancel := r.db.WithTimeout(ctx)
 	defer cancel()
 
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 {
 		limit = 20
+	} else if limit > 100 {
+		limit = 100
 	}
 	if offset < 0 {
 		offset = 0
@@ -125,6 +170,41 @@ func (r *SIKRepository) FilterPegawai(ctx context.Context, filter sikdomain.Pega
 
 	if cleanEselon := strings.TrimSpace(filter.Eselon); cleanEselon != "" && cleanEselon != "all" {
 		dbQuery = dbQuery.Where("eselon ILIKE ?", "%"+cleanEselon+"%")
+	}
+
+	if filter.StructuralOnly {
+		dbQuery = dbQuery.Where(`(
+			LOWER(COALESCE(jenis_jabatan, '')) LIKE '%struktural%'
+			OR LOWER(COALESCE(jenis_jabatan, '')) LIKE '%pimpinan%'
+			OR (
+				TRIM(COALESCE(eselon, '')) <> ''
+				AND LOWER(TRIM(COALESCE(eselon, ''))) NOT IN ('-', '0', 'non', 'non eselon', 'non-eselon', 'tidak ada', 'n/a')
+			)
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'plt. kepala%'
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'plh. kepala%'
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'pjs. kepala%'
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'plt. direktur%'
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'plh. direktur%'
+			OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'pjs. direktur%'
+			OR (
+				TRIM(COALESCE(jenis_jabatan, '')) = ''
+				AND (
+					LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'kepala %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'direktur%'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'sekretaris %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'inspektur jenderal%'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'inspektur wilayah%'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'inspektur investigasi%'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'kabag %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'kasubbag %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'kabid %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'kasi %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'pimpinan %'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'menteri%'
+					OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE 'wakil menteri%'
+				)
+			)
+		)`)
 	}
 
 	if cleanStatus := strings.TrimSpace(filter.StatusKepegawaian); cleanStatus != "" && cleanStatus != "all" {

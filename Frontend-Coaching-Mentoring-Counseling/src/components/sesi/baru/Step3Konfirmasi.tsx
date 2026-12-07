@@ -4,11 +4,12 @@ import { motion } from "framer-motion";
 import type { LoggedInUserData } from "./Step2Pendamping";
 
 interface Step3KonfirmasiProps {
-  jenisKegiatan: "coaching" | "mentoring";
+  jenisKegiatan: "coaching" | "mentoring" | "counseling";
   tipeSesi: "1-on-1" | "1-on-group";
   topik: string;
   selectedCoach: string;
   atasanLangsung: string;
+  atasanNip?: string;
   assignedPegawai?: LoggedInUserData | null;
   groupPesertaList?: LoggedInUserData[];
 }
@@ -19,12 +20,13 @@ export default function Step3Konfirmasi({
   topik,
   selectedCoach,
   atasanLangsung,
+  atasanNip,
   assignedPegawai,
   groupPesertaList = [],
 }: Step3KonfirmasiProps) {
   return (
     <motion.div
-      key="step-3"
+      key="step-2"
       initial={{ opacity: 0, x: -16 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 16 }}
@@ -79,9 +81,6 @@ export default function Step3Konfirmasi({
                       <span className="text-[11px] font-mono text-slate-500 mt-0.5">
                         NIP: {p.nip || "-"}
                       </span>
-                      <span className="text-[11px] text-slate-600 truncate mt-0.5">
-                        {p.jabatan || "Pegawai ASN"}
-                      </span>
                     </div>
                   ))}
                 </div>
@@ -101,7 +100,7 @@ export default function Step3Konfirmasi({
                     assignedPegawai.full_name}
                 </span>
                 <span className="text-[11.5px] text-[#64748b] font-mono">
-                  NIP: {assignedPegawai.nip} · {assignedPegawai.jabatan}
+                  NIP: {assignedPegawai.nip}
                 </span>
                 <span className="inline-flex items-center gap-1 mt-1 text-[10.5px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full w-fit">
                   Ditugaskan oleh Admin Unit Kerja
@@ -116,7 +115,11 @@ export default function Step3Konfirmasi({
               Jenis kegiatan
             </div>
             <div className="flex-1 text-[#0f172a] text-[13.5px] font-medium leading-[20.25px] capitalize">
-              {jenisKegiatan === "coaching" ? "Coaching" : "Mentoring"}
+              {jenisKegiatan === "coaching"
+                ? "Coaching"
+                : jenisKegiatan === "mentoring"
+                  ? "Mentoring"
+                  : "Counseling"}
             </div>
           </div>
 
@@ -140,10 +143,14 @@ export default function Step3Konfirmasi({
             </div>
           </div>
 
-          {/* Row 4: Coach / Mentor */}
+          {/* Row 4: Coach / Mentor / Consultant */}
           <div className="border-t border-[#eef1f5] flex gap-[12px] items-end py-[14px]">
             <div className="w-[140px] text-[#64748b] text-[12.5px] font-medium leading-[18.75px]">
-              Coach / Mentor
+              {jenisKegiatan === "mentoring"
+                ? "Mentor"
+                : jenisKegiatan === "counseling"
+                  ? "Consultant"
+                  : "Coach"}
             </div>
             <div className="flex-1 text-[#0f172a] text-[13.5px] font-medium leading-[20.25px]">
               {selectedCoach ? selectedCoach : "—"}
@@ -159,16 +166,16 @@ export default function Step3Konfirmasi({
               <span className="text-[#0f172a] text-[13.5px] font-semibold leading-[20.25px]">
                 {atasanLangsung}
               </span>
-              <span className="text-[11.5px] text-[#64748b]">
-                Pejabat Penilai / Atasan Langsung SIK
+              <span className="text-[11.5px] text-[#64748b] font-mono">
+                NIP: {atasanNip || "-"}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 2. SETELAH SESI DIBUAT (Figma Node 832:1069) */}
-      <div className="bg-white border border-[#e2e6eb] rounded-[10px] pb-[20px] shadow-2xs flex flex-col gap-[20px]">
+      {/* 2. SETELAH SESI DIBUAT (Alur Verifikasi Pendamping) */}
+      <div className="bg-white border border-[#e2e6eb] rounded-[10px] pb-[20px] shadow-2xs flex flex-col gap-[16px]">
         <div className="border-b border-[#eef1f5] pb-[15.75px] pt-[15.5px] px-[22px] flex items-center gap-2.5">
           <div className="size-[15px] text-[#0f172a]">
             <svg
@@ -184,32 +191,40 @@ export default function Step3Konfirmasi({
             </svg>
           </div>
           <h2 className="font-bold text-[#0f172a] text-[13.5px] leading-[20.25px]">
-            Setelah Sesi Dibuat
+            Alur Setelah Sesi Diajukan
           </h2>
         </div>
 
-        <div className="px-[22px] flex flex-col gap-[14px]">
+        <div className="px-[22px] flex flex-col gap-[12px]">
           {/* Item 1 */}
           <div className="flex items-start gap-[12px]">
-            <div className="size-[22px] rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-[11px] shrink-0">
+            <div className="size-[22px] rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-bold text-[11px] shrink-0">
               1
             </div>
             <p className="text-[12.5px] leading-[18.75px] text-[#0f172a] font-medium pt-0.5">
-              Sistem membuat{" "}
+              Pengajuan sesi dikirim ke{" "}
               <strong className="font-bold text-[#0f172a]">
-                token pairing
+                {jenisKegiatan === "mentoring"
+                  ? "Mentor"
+                  : jenisKegiatan === "counseling"
+                    ? "Consultant"
+                    : "Coach"}
+                {selectedCoach ? ` (${selectedCoach})` : ""}
               </strong>{" "}
-              untuk dihubungkan ke Coach/Mentor.
+              untuk verifikasi kesediaan (<strong>diterima dengan catatan</strong>{" "}
+              atau <strong>ditolak dengan catatan</strong>).
             </p>
           </div>
 
           {/* Item 2 */}
           <div className="flex items-start gap-[12px]">
-            <div className="size-[22px] rounded-full bg-[#f1f4f8] text-[#64748b] flex items-center justify-center font-bold text-[11px] shrink-0">
+            <div className="size-[22px] rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center font-bold text-[11px] shrink-0">
               2
             </div>
             <p className="text-[12.5px] leading-[18.75px] text-[#334155] font-normal pt-0.5">
-              Notifikasi dikirim ke Coach/Mentor dan Atasan Langsung.
+              Setelah diterima, sesi berstatus{" "}
+              <strong className="font-bold text-emerald-700">Berlangsung</strong>{" "}
+              dan jadwal pertemuan serta laporan peserta dapat mulai diisi.
             </p>
           </div>
 
@@ -219,9 +234,11 @@ export default function Step3Konfirmasi({
               3
             </div>
             <p className="text-[12.5px] leading-[18.75px] text-[#334155] font-normal pt-0.5">
-              Setelah Coach konfirmasi, sesi berstatus{" "}
-              <strong className="font-bold text-[#0f172a]">Aktif</strong> dan
-              Anda dapat mulai mencatat pertemuan.
+              Setelah seluruh pertemuan selesai, sesi diajukan ke{" "}
+              <strong className="font-bold text-[#0f172a]">
+                Verifikator ({atasanLangsung || "Atasan Langsung"})
+              </strong>{" "}
+              untuk persetujuan akhir dan penerbitan sertifikat.
             </p>
           </div>
         </div>

@@ -233,12 +233,19 @@ func (c *SOAPClient) GetPegawaiPerKantor(ctx context.Context, kodeKantor string,
 	return env.Body.Response.Return.Items, nil
 }
 
-// GetPegawaiByNIP fetches single employee by NIP.
+// GetPegawaiByNIP fetches single employee by NIP from SIK SOAP API.
 func (c *SOAPClient) GetPegawaiByNIP(ctx context.Context, nip string) (*SOAPItemPegawai, error) {
+	cleanNIP := strings.TrimSpace(nip)
+	if cleanNIP == "" {
+		return nil, fmt.Errorf("nip is required")
+	}
+
 	bodyXML := fmt.Sprintf(`<get_pegawai_by_nipRequest>
       <nip>%s</nip>
       <nik></nik>
-    </get_pegawai_by_nipRequest>`, htmlEscape(nip))
+      <nama></nama>
+      <jabatan></jabatan>
+    </get_pegawai_by_nipRequest>`, htmlEscape(cleanNIP))
 
 	respBytes, err := c.execute(ctx, "get_pegawai_by_nip", bodyXML)
 	if err != nil {
@@ -252,7 +259,7 @@ func (c *SOAPClient) GetPegawaiByNIP(ctx context.Context, nip string) (*SOAPItem
 	}
 
 	if len(env.Body.Response.Return.Items) == 0 {
-		return nil, fmt.Errorf("pegawai with nip %s not found in sik", nip)
+		return nil, fmt.Errorf("pegawai with nip %s not found in sik", cleanNIP)
 	}
 
 	return &env.Body.Response.Return.Items[0], nil

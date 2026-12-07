@@ -1,14 +1,20 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { SIKPegawai, searchSikPegawai } from "@/lib/api/sik";
+import { Award, ExternalLink, FileText, Search, X } from "lucide-react";
 import {
-  fetchPegawaiByUnitKerja,
-  fetchUnitKerjaList,
-  UnitKerjaItem,
-} from "@/lib/api/organization";
+  AvailablePractitioner,
+  fetchAvailablePractitioners,
+  resolveBackendFileUrl,
+} from "@/lib/api/sik";
+
+export interface SelectedPractitionerRoles {
+  is_coach: boolean;
+  is_mentor: boolean;
+  is_consultant: boolean;
+}
 
 interface CoachSelectionModalProps {
   isOpen: boolean;
@@ -20,12 +26,12 @@ interface CoachSelectionModalProps {
     coachName: string,
     coachId?: string,
     coachNip?: string,
+    roles?: SelectedPractitionerRoles,
   ) => void;
   onClose: () => void;
-  roleFilter?: "coaching" | "mentoring";
+  roleFilter?: "coaching" | "mentoring" | "counseling";
   unitKerjaNama?: string;
-  unitKerjaKode?: string;
-  unitKerjaId?: string;
+  excludedNips?: string[];
 }
 
 export default function CoachSelectionModal({
@@ -37,96 +43,26 @@ export default function CoachSelectionModal({
   onSelectCoach,
   onClose,
   roleFilter = "coaching",
-  unitKerjaNama: propUnitKerjaNama,
-  unitKerjaKode: propUnitKerjaKode,
-  unitKerjaId: propUnitKerjaId,
+  excludedNips = [],
 }: CoachSelectionModalProps) {
-  const [pegawaiList, setPegawaiList] = useState<SIKPegawai[]>([]);
-  const [unitKerjaRefList, setUnitKerjaRefList] = useState<UnitKerjaItem[]>([]);
+  const [practitioners, setPractitioners] = useState<AvailablePractitioner[]>(
+    [],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"all" | "certified">("all");
   const [mounted, setMounted] = useState(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     setMounted(true);
     return () => setMounted(false);
   }, []);
 
-  // Kunci scrolling latar belakang saat modal terbuka
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
-
-  // Load user data dari localStorage jika prop tidak tersedia
-  const [localUserUnit, setLocalUserUnit] = useState<string>("");
-  useEffect(() => {
-    try {
-      const stored =
-        localStorage.getItem("user") || localStorage.getItem("cmc_user");
-      if (stored) {
-        const u = JSON.parse(stored);
-        if (u.unit_kerja || u.unit) {
-          setLocalUserUnit(u.unit_kerja || u.unit);
-        }
-      }
-    } catch {}
-  }, []);
-
-  // Load referensi Unit Kerja untuk mencocokkan kode unit kerja (lazy load saat modal dibuka)
-  useEffect(() => {
-    if (!isOpen) return;
-    if (unitKerjaRefList.length > 0) return;
-    fetchUnitKerjaList()
-      .then((list) => {
-        if (list && list.length > 0) {
-          setUnitKerjaRefList(list);
-        }
-      })
-      .catch(() => {});
-  }, [isOpen, unitKerjaRefList.length]);
-
-  // Selesaikan nama, kode, dan ID unit kerja yang sama dari user login
-  const { resolvedUnitNama, resolvedUnitKode, resolvedUnitId } = useMemo(() => {
-    const rawUnit = (localUserUnit || propUnitKerjaNama || "").trim();
-    const matched = unitKerjaRefList.find(
-      (u) =>
-        u.nama.toLowerCase() === rawUnit.toLowerCase() ||
-        u.nama.toLowerCase().includes(rawUnit.toLowerCase()) ||
-        rawUnit.toLowerCase().includes(u.nama.toLowerCase()) ||
-        (u.kode && u.kode.toLowerCase() === rawUnit.toLowerCase()) ||
-        u.id.toLowerCase() === rawUnit.toLowerCase(),
-    );
-
-    return {
-      resolvedUnitNama: matched?.nama || rawUnit || propUnitKerjaNama || "",
-      resolvedUnitKode:
-        propUnitKerjaKode ||
-        matched?.kode ||
-        (rawUnit
-          ? "UK-" +
-            rawUnit
-              .replace(/[^A-Za-z0-9]/g, "")
-              .slice(0, 4)
-              .toUpperCase()
-          : "-"),
-      resolvedUnitId: propUnitKerjaId || matched?.id || "",
-    };
-  }, [
-    localUserUnit,
-    propUnitKerjaNama,
-    propUnitKerjaKode,
-    propUnitKerjaId,
-    unitKerjaRefList,
-  ]);
-
-  // Load data pegawai dari Unit Kerja yang sama
+  // Load ONLY practitioners who are designated for roleFilter AND marked Tersedia
   useEffect(() => {
     if (!isOpen) return;
 
@@ -134,38 +70,23 @@ export default function CoachSelectionModal({
     setLoading(true);
     setError(null);
 
-    const loadUnitPegawai = async () => {
+    const loadAvailable = async () => {
       try {
-        let items: SIKPegawai[] = [];
-
-        // 1. Prioritaskan pengambilan via API unit-kerja/:id/pegawai
-        if (resolvedUnitId) {
-          const res = await fetchPegawaiByUnitKerja(
-            resolvedUnitId,
-            searchTerm,
-            100,
-            0,
-          );
-          items = res.items || [];
-        }
-
-        // 2. Fallback via searchSikPegawai dengan filter unit_kerja
-        if (items.length === 0 && resolvedUnitNama) {
-          const res = await searchSikPegawai(
-            searchTerm,
-            100,
-            0,
-            resolvedUnitNama,
-          );
-          items = res.items || [];
-        }
-
+        const res = await fetchAvailablePractitioners({
+          type: roleFilter,
+          q: searchTerm,
+          limit: 100,
+        });
         if (isMounted) {
-          setPegawaiList(items);
+          setPractitioners(res.items || []);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isMounted) {
-          setError(err?.message || "Gagal memuat data pegawai unit kerja");
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Gagal memuat daftar praktisi tersedia",
+          );
         }
       } finally {
         if (isMounted) {
@@ -174,14 +95,14 @@ export default function CoachSelectionModal({
       }
     };
 
-    const timer = setTimeout(loadUnitPegawai, searchTerm ? 250 : 0);
+    const timer = setTimeout(loadAvailable, searchTerm ? 220 : 0);
     return () => {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [isOpen, resolvedUnitId, resolvedUnitNama, searchTerm]);
+  }, [isOpen, roleFilter, searchTerm]);
 
-  // Freeze background scroll & handle Escape key
+  // Single body scroll-lock + Escape key handler
   useEffect(() => {
     if (!isOpen) return;
 
@@ -189,7 +110,7 @@ export default function CoachSelectionModal({
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -197,48 +118,47 @@ export default function CoachSelectionModal({
       document.body.style.overflow = originalOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
-  // Filter pegawai berdasarkan pencarian dan kesamaan unit kerja
-  const filteredPegawai = useMemo(() => {
+  const excludedNipSet = useMemo(
+    () => new Set(excludedNips.map((n) => (n || "").trim()).filter(Boolean)),
+    [excludedNips],
+  );
+
+  // Strict client-side verification matching backend rules
+  const filteredPractitioners = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    const targetRole = roleFilter === "mentoring" ? "mentor" : "coach";
-
-    return pegawaiList.filter((p) => {
-      // Pastikan unit kerja cocok
-      if (resolvedUnitNama && p.unit_kerja) {
-        const pUnit = p.unit_kerja.toLowerCase();
-        const tUnit = resolvedUnitNama.toLowerCase();
-        if (!pUnit.includes(tUnit) && !tUnit.includes(pUnit)) {
-          return false;
-        }
-      }
-
-      // Filter tab jika memilih certified (coach/mentor)
-      if (activeTab === "certified") {
-        if (p.system_role !== targetRole) {
-          return false;
-        }
-      }
+    return practitioners.filter((p) => {
+      if (!p.is_practitioner_available) return false;
+      if (roleFilter === "coaching" && !p.is_coach) return false;
+      if (roleFilter === "mentoring" && !p.is_mentor) return false;
+      if (roleFilter === "counseling" && !p.is_consultant) return false;
 
       if (!term) return true;
-      const nip = (p.nip || "").toLowerCase();
-      const nama = (p.nama || "").toLowerCase();
-      const jabatan = (p.jabatan || "").toLowerCase();
-      return (
-        nip.includes(term) || nama.includes(term) || jabatan.includes(term)
-      );
+      const hay = [
+        p.full_name,
+        p.nama,
+        p.nip,
+        p.jabatan,
+        p.unit_kerja,
+        ...(p.certificates || []).map((c) => `${c.title} ${c.description}`),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(term);
     });
-  }, [pegawaiList, searchTerm, resolvedUnitNama, activeTab, roleFilter]);
+  }, [practitioners, roleFilter, searchTerm]);
 
-  // Hitung jumlah coach / mentor di unit kerja ini
-  const certifiedCount = useMemo(() => {
-    const targetRole = roleFilter === "mentoring" ? "mentor" : "coach";
-    return pegawaiList.filter((p) => p.system_role === targetRole).length;
-  }, [pegawaiList, roleFilter]);
+  const roleLabel =
+    roleFilter === "mentoring"
+      ? "Mentor"
+      : roleFilter === "counseling"
+        ? "Consultant"
+        : "Coach";
 
   const getInitials = (nama: string) => {
-    if (!nama) return "PG";
+    if (!nama) return "PR";
     const parts = nama
       .replace(/,\s*.*$/, "")
       .trim()
@@ -247,20 +167,13 @@ export default function CoachSelectionModal({
     return (parts[0][0] + parts[1][0]).toUpperCase();
   };
 
-  const formatFullName = (p: SIKPegawai) => {
-    const depan = p.gelar_depan ? `${p.gelar_depan} ` : "";
-    const belakang = p.gelar_belakang ? `, ${p.gelar_belakang}` : "";
-    return `${depan}${p.nama}${belakang}`;
-  };
-
-  const roleLabel = roleFilter === "mentoring" ? "Mentor" : "Coach";
-
   if (!mounted) return null;
 
   return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          key="coach-selection-modal"
           role="dialog"
           aria-modal="true"
           initial={{ opacity: 0 }}
@@ -291,51 +204,40 @@ export default function CoachSelectionModal({
                 className="absolute top-5 right-5 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 title="Tutup Modal"
               >
-                ✕
+                <X className="size-4" />
               </button>
 
-              <div className="flex items-center gap-3 mb-2">
-                <div>
-                  <span className="text-xs uppercase font-bold tracking-wider text-amber-400">
-                    Sistem Kepegawaian SIK Kemenhub
-                  </span>
-                  <h3 className="text-xl font-bold tracking-tight text-white">
-                    Pilih {roleLabel} dari Unit Kerja
-                  </h3>
-                </div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <Award className="size-4 text-amber-400" />
+                <span className="text-xs uppercase font-bold tracking-wider text-amber-400">
+                  Praktisi Tersedia · {roleLabel}
+                </span>
               </div>
-              <p className="text-slate-200 text-xs leading-relaxed max-w-md">
-                Pilih pegawai dari unit kerja yang sama untuk bertindak sebagai{" "}
-                {roleLabel} pendamping sesi Anda.
+              <h3 className="text-xl font-bold tracking-tight text-white">
+                Pilih {roleLabel} Tersedia
+              </h3>
+              <p className="text-slate-200 text-xs leading-relaxed max-w-md mt-1">
+                Menampilkan pegawai yang telah ditetapkan sebagai{" "}
+                <strong>{roleLabel}</strong> dan sedang berstatus{" "}
+                <strong>Tersedia</strong>.
               </p>
             </div>
 
-            {/* Search Input & Filter Tabs */}
-            <div className="p-6 pb-2 space-y-3">
+            {/* Search Input */}
+            <div className="p-6 pb-3 space-y-3">
               <div className="relative">
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => onSearchTermChange(e.target.value)}
-                  placeholder={`Cari nama ${roleLabel.toLowerCase()}, NIP, atau jabatan...`}
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a2540] focus:bg-white transition-all"
+                  placeholder={`Cari nama ${roleLabel.toLowerCase()}, NIP, unit kerja, atau sertifikat...`}
+                  className="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a2540] focus:bg-white transition-all"
                   autoFocus
                 />
-                <svg
-                  className="size-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
+                <Search className="size-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 {searchTerm && (
                   <button
+                    type="button"
                     onClick={() => onSearchTermChange("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer p-1"
                   >
@@ -343,127 +245,225 @@ export default function CoachSelectionModal({
                   </button>
                 )}
               </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  Ditemukan{" "}
+                  <strong className="text-slate-900">
+                    {filteredPractitioners.length}
+                  </strong>{" "}
+                  {roleLabel} berstatus Tersedia
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  Tersedia
+                </span>
+              </div>
             </div>
 
-            {/* Coach / Pegawai List (Lines 206-276) */}
-            <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-2.5 min-h-[260px] max-h-[50vh]">
+            {/* List of Available Practitioners */}
+            <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-2.5 max-h-[380px]">
               {loading && (
-                <div className="py-12 text-center text-slate-500">
-                  <div className="inline-block size-8 border-3 border-[#0a2540] border-t-transparent rounded-full animate-spin mb-3"></div>
+                <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500">
+                  <div className="size-8 rounded-full border-2 border-[#0a2540] border-t-transparent animate-spin" />
                   <p className="text-xs font-medium">
-                    Memuat data pegawai unit kerja...
+                    Memuat daftar {roleLabel} yang tersedia...
                   </p>
                 </div>
               )}
 
-              {error && (
-                <div className="py-8 text-center text-red-600 bg-red-50 rounded-2xl border border-red-200 p-4">
-                  <p className="text-xs font-semibold">{error}</p>
+              {!loading && error && (
+                <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>{error}</span>
                 </div>
               )}
 
-              {!loading && !error && filteredPegawai.length === 0 && (
-                <div className="py-12 text-center text-slate-400">
-                  <div className="size-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-2 text-xl">
-                    🔍
+              {!loading && !error && filteredPractitioners.length === 0 && (
+                <div className="py-10 text-center space-y-2">
+                  <div className="size-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                    <Award className="size-6" />
                   </div>
-                  <p className="text-xs font-medium text-slate-600">
-                    Tidak ada pegawai yang sesuai di unit kerja ini
+                  <p className="text-sm font-bold text-slate-800">
+                    Belum ada {roleLabel} yang berstatus Tersedia
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Unit: {resolvedUnitNama} (Kode: {resolvedUnitKode})
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                    {searchTerm
+                      ? `Tidak ada ${roleLabel} yang cocok dengan pencarian "${searchTerm}".`
+                      : `Pastikan pegawai sudah ditetapkan sebagai ${roleLabel} di menu Master Pegawai dan mengaktifkan status Tersedia.`}
                   </p>
                 </div>
               )}
 
               {!loading &&
                 !error &&
-                filteredPegawai.map((p) => {
-                  const fullName = formatFullName(p);
+                filteredPractitioners.map((p) => {
+                  const displayName = p.full_name || p.nama;
+                  const cleanNip = (p.nip || "").trim();
+                  const isExcludedAsParticipant =
+                    Boolean(cleanNip) && excludedNipSet.has(cleanNip);
                   const isSelected =
-                    (p.nip && p.nip === selectedCoachId) ||
-                    fullName === selectedCoach ||
-                    p.nama === selectedCoach;
+                    !isExcludedAsParticipant &&
+                    ((p.id && p.id === selectedCoachId) ||
+                      (cleanNip && cleanNip === selectedCoachId) ||
+                      displayName === selectedCoach);
 
-                  const isRoleCertified =
-                    (roleFilter === "mentoring" &&
-                      p.system_role === "mentor") ||
-                    (roleFilter === "coaching" && p.system_role === "coach");
+                  const roles: { label: string; cls: string }[] = [];
+                  if (p.is_coach) {
+                    roles.push({
+                      label: "Coach",
+                      cls: "bg-blue-50 text-blue-700 border-blue-200",
+                    });
+                  }
+                  if (p.is_mentor) {
+                    roles.push({
+                      label: "Mentor",
+                      cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                    });
+                  }
+                  if (p.is_consultant) {
+                    roles.push({
+                      label: "Consultant",
+                      cls: "bg-amber-50 text-amber-800 border-amber-200",
+                    });
+                  }
 
                   return (
                     <div
-                      key={p.nip}
+                      key={p.id || p.nip}
+                      aria-disabled={isExcludedAsParticipant}
                       onClick={() => {
-                        onSelectCoach(fullName, p.nip, p.nip);
+                        if (isExcludedAsParticipant) return;
+                        onSelectCoach(displayName, p.id || cleanNip, cleanNip, {
+                          is_coach: p.is_coach,
+                          is_mentor: p.is_mentor,
+                          is_consultant: p.is_consultant,
+                        });
                         onClose();
                       }}
-                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 group ${
-                        isSelected
-                          ? "bg-blue-50/70 border-blue-600 ring-1 ring-blue-600"
-                          : "bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50/70 shadow-2xs"
+                      className={`p-4 rounded-2xl border transition-all flex flex-col gap-2.5 group ${
+                        isExcludedAsParticipant
+                          ? "bg-slate-50 border-slate-200 opacity-65 cursor-not-allowed"
+                          : isSelected
+                            ? "bg-blue-50/70 border-blue-600 ring-1 ring-blue-600 cursor-pointer"
+                            : "bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50/70 shadow-2xs cursor-pointer"
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="size-11 rounded-full bg-gradient-to-br from-blue-700 to-indigo-800 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs border border-white">
-                          {getInitials(p.nama)}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-blue-700 transition-colors truncate">
-                              {fullName}
-                            </span>
-                            {isRoleCertified ? (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
-                                {roleFilter === "mentoring"
-                                  ? "🤝 Mentor Unit"
-                                  : "🧭 Coach Unit"}
-                              </span>
-                            ) : p.system_role === "admin" ? (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 shrink-0">
-                                👑 Admin Unit
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
-                                {p.status_kepegawaian || "PNS"}
-                              </span>
-                            )}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="size-10 rounded-full bg-gradient-to-br from-[#0a2540] to-blue-800 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs border border-white mt-0.5">
+                            {getInitials(displayName)}
                           </div>
-                          <span className="text-[11.5px] text-slate-600 truncate mt-0.5">
-                            {p.jabatan || "Pejabat / Staf ASN"} ·{" "}
-                            {p.pangkat
-                              ? `${p.pangkat} (${p.golongan_ruang || "-"})`
-                              : "Kemenhub"}
-                          </span>
-                          <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 mt-1 font-mono">
-                            <span>NIP: {p.nip}</span>
-                            <span>•</span>
-                            <span className="font-sans text-blue-600 truncate">
-                              {p.sub_unit_kerja ||
-                                p.unit_kerja ||
-                                resolvedUnitNama}
+                          <div className="flex flex-col min-w-0">
+                            <span
+                              className={`font-bold text-xs sm:text-sm transition-colors truncate ${
+                                isExcludedAsParticipant
+                                  ? "text-slate-600"
+                                  : "text-slate-900 group-hover:text-blue-700"
+                              }`}
+                            >
+                              {displayName}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              {roles.map((r) => (
+                                <span
+                                  key={r.label}
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${r.cls}`}
+                                >
+                                  {r.label}
+                                </span>
+                              ))}
+                              {isExcludedAsParticipant ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                                  Sudah menjadi Peserta
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                                  Tersedia
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11.5px] text-slate-600 truncate mt-1">
+                              {p.jabatan || "Pegawai ASN"}
+                              {p.unit_kerja ? ` · ${p.unit_kerja}` : ""}
+                            </span>
+                            <span className="text-[10.5px] text-slate-400 font-mono mt-0.5">
+                              NIP: {cleanNip || "-"}
                             </span>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="shrink-0 flex items-center gap-2">
-                        {isSelected && (
-                          <span className="text-xs font-bold text-blue-700 hidden sm:inline">
-                            Terpilih
-                          </span>
-                        )}
-                        <div
-                          className={`size-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                            isSelected
-                              ? "bg-blue-600 border-blue-600"
-                              : "border-slate-300 group-hover:border-blue-400"
-                          }`}
-                        >
-                          {isSelected && (
-                            <div className="size-2 rounded-full bg-white" />
+                        <div className="shrink-0 flex items-center gap-2 pt-1">
+                          {isExcludedAsParticipant ? (
+                            <span className="text-[11px] font-semibold text-rose-600">
+                              Tidak dapat dipilih
+                            </span>
+                          ) : (
+                            <>
+                              {isSelected && (
+                                <span className="text-xs font-bold text-blue-700 hidden sm:inline">
+                                  Terpilih
+                                </span>
+                              )}
+                              <div
+                                className={`size-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                                  isSelected
+                                    ? "bg-blue-600 border-blue-600"
+                                    : "border-slate-300 group-hover:border-blue-400"
+                                }`}
+                              >
+                                {isSelected && (
+                                  <div className="size-2 rounded-full bg-white" />
+                                )}
+                              </div>
+                            </>
                           )}
                         </div>
                       </div>
+
+                      {/* Uploaded Certificates Preview */}
+                      {p.certificates && p.certificates.length > 0 && (
+                        <div
+                          className="pt-2.5 border-t border-slate-100 space-y-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                            <FileText className="size-3 text-blue-600" />
+                            <span>Sertifikat ({p.certificates.length})</span>
+                          </div>
+                          <div className="space-y-1">
+                            {p.certificates.map((cert) => (
+                              <div
+                                key={cert.id}
+                                className="flex items-start justify-between gap-2 bg-slate-50/90 border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-800 truncate">
+                                    {cert.title}
+                                  </div>
+                                  {cert.description && (
+                                    <div className="text-slate-500 text-[10.5px] line-clamp-2">
+                                      {cert.description}
+                                    </div>
+                                  )}
+                                </div>
+                                {cert.file_url && (
+                                  <a
+                                    href={resolveBackendFileUrl(cert.file_url)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-700 hover:underline shrink-0 pt-0.5"
+                                  >
+                                    <span>Lihat</span>
+                                    <ExternalLink className="size-3" />
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -472,23 +472,21 @@ export default function CoachSelectionModal({
             {/* Modal Footer */}
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-500">
-                Pencocokan berdasarkan Kode Unit Kerja:{" "}
-                <strong className="font-mono text-slate-800">
-                  {resolvedUnitKode}
-                </strong>
+                Filter aktif:{" "}
+                <strong className="text-slate-800">{roleLabel} Tersedia</strong>
               </span>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition-colors cursor-pointer"
+                className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold transition-colors cursor-pointer"
               >
-                Selesai
+                Tutup
               </button>
             </div>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>,
-    document.body
+    document.body,
   );
 }

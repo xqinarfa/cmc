@@ -30,19 +30,6 @@ export default function SertifikatListCard({
       className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
     >
       <div className="flex items-start gap-4">
-        <div
-          className={`size-12 rounded-xl flex flex-col items-center justify-center font-black text-xs shrink-0 shadow-2xs border ${
-            isKumulatif
-              ? "bg-amber-100 text-amber-900 border-amber-300"
-              : isCoaching
-              ? "bg-blue-50 text-blue-700 border-blue-200"
-              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-          }`}
-        >
-          <span>{cert.jp}</span>
-          <span className="text-[9px] font-bold">JP</span>
-        </div>
-
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 flex-wrap text-xs">
             <span className="font-mono text-[11.5px] text-slate-600 font-medium">
@@ -51,10 +38,6 @@ export default function SertifikatListCard({
             <span className="text-slate-300">·</span>
             <span className="text-slate-500">{cert.issueDate}</span>
             <span className="text-slate-300">·</span>
-            <span className="font-semibold text-emerald-700 inline-flex items-center gap-1">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              <span>BSrE Valid</span>
-            </span>
           </div>
 
           <h3
@@ -72,8 +55,11 @@ export default function SertifikatListCard({
               </strong>
             </span>
             <span>·</span>
-            <span className="text-slate-500 font-medium">
-              {cert.categoryLabel}
+            <span className="text-slate-500">
+              Peserta:{" "}
+              <strong className="text-slate-700">
+                {cert.recipient?.name?.trim() || "Peserta"}
+              </strong>
             </span>
           </div>
         </div>

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
+import { Building2, Home, Landmark, LayoutGrid, Users } from "lucide-react";
 import { AppNavbar, AppFooter, AdminGuard } from "@/components/common";
 import {
   fetchSatuanKerjaList,
@@ -676,233 +678,267 @@ function MasterInstansiContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f9fb] flex flex-col font-sans text-slate-800">
-      {/* App Navbar */}
+    <div className="min-h-dvh w-full bg-[#f7f9fb] text-[#0f172a] font-sans antialiased selection:bg-[#0a2540] selection:text-white flex flex-col justify-between">
+      {/* 1. TOP HEADER NAVBAR */}
       <AppNavbar />
 
-      <main className="flex-1 w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 py-8">
-        {/* Header Hero Section */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 bg-gradient-to-r from-[#0a2540] to-[#1e3a5f] rounded-2xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
-          <div className="absolute right-0 top-0 translate-x-12 -translate-y-8 opacity-10 pointer-events-none">
-            <svg className="w-80 h-80" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z" />
-            </svg>
-          </div>
+      {/* 2. HERO SECTION (Seragam dengan DashboardHero) */}
+      <section
+        className="relative w-full overflow-hidden pt-24 pb-28 text-white shadow-[0px_12px_28px_0px_rgba(15,23,42,0.08)]"
+        style={{
+          backgroundImage:
+            "linear-gradient(134.65deg, rgb(10, 34, 68) 0%, rgb(13, 44, 84) 45%, rgb(11, 58, 107) 100%)",
+          borderBottomLeftRadius: "24px",
+          borderBottomRightRadius: "24px",
+          borderTopLeftRadius: "0px",
+          borderTopRightRadius: "0px",
+        }}
+      >
+        {/* Radial Glow Gradient */}
+        <div
+          aria-hidden="true"
+          className="absolute opacity-90 -right-[100px] -top-[100px] size-[500px] rounded-full pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(37,99,235,0.35) 0%, rgba(37,99,235,0) 65%)",
+          }}
+        />
 
-          <div className="relative z-10 max-w-2xl">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-2">
-              Master Data Instansi & Organisasi
-            </h1>
-            <p className="text-slate-200 text-sm sm:text-base leading-relaxed">
-              Direktori hierarki dan struktur organisasi resmi Kementerian
-              Perhubungan mencakup Satuan Kerja (Kantor Induk), Unit Kerja
-              (Kantor/Balai), dan Sub Unit Kerja (Bagian/Bidang). Seluruh unit
-              kerja secara konsisten diurutkan berdasarkan Kode.
-            </p>
-          </div>
+        {/* Kemenhub Hero Image Blend */}
+        <div
+          aria-hidden="true"
+          className="absolute right-0 top-0 bottom-0 w-[55%] pointer-events-none overflow-hidden hidden md:block opacity-45 mix-blend-luminosity"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kemenhub_hero.png"
+            alt="Kementerian Perhubungan"
+            className="w-full h-full object-cover object-left"
+            style={{
+              maskImage:
+                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,1) 85%)",
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,1) 85%)",
+            }}
+          />
+        </div>
 
-          <div className="relative z-10 flex flex-wrap items-center gap-3 pt-2 md:pt-0">
+        {/* Content Container */}
+        <div className="w-full mx-auto px-6 sm:px-12 lg:px-18 xl:px-24 relative z-10">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-2 text-[12px] text-white/70 font-medium mb-2.5"
+          >
             <Link
-              href="/master-pegawai"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/20 text-white text-sm font-medium transition-all backdrop-blur-sm cursor-pointer"
-              title="Lihat master data pegawai di lingkungan Kemenhub"
+              href="/dashboard"
+              className="text-white/60 hover:text-white transition-colors inline-flex items-center gap-1"
             >
-              <svg
-                className="size-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-                />
-              </svg>
-              <span>Master Pegawai</span>
+              <Home className="size-3.5" strokeWidth={2} />
+              <span>Beranda</span>
             </Link>
-
-            <button
-              onClick={() => setIsSyncModalOpen(true)}
-              disabled={isSyncing}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/20 text-white text-sm font-medium transition-all backdrop-blur-sm cursor-pointer disabled:opacity-50"
-              title="Sinkronkan struktur organisasi dari master SIK"
+            <span className="text-white/40">/</span>
+            <Link
+              href="/master"
+              className="text-white/60 hover:text-white transition-colors"
             >
-              <svg
-                className={`size-4 ${isSyncing ? "animate-spin" : ""}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                />
-              </svg>
-              <span>
-                {isSyncing ? "Menyinkronkan..." : "Sinkronkan dari SIK"}
-              </span>
-            </button>
+              Master Data
+            </Link>
+            <span className="text-white/40">/</span>
+            <span className="text-white font-semibold">Master Instansi</span>
+          </nav>
 
-            <button
-              onClick={() => loadMasterData()}
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-900 font-semibold text-sm transition-all shadow-md cursor-pointer disabled:opacity-50"
+          <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pt-1 pb-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+              className="flex flex-col gap-1.5 max-w-2xl"
             >
-              <svg
-                className={`size-4 ${loading ? "animate-spin" : ""}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+              <h1 className="text-[26px] sm:text-[28px] font-bold leading-tight text-white tracking-[-0.4px]">
+                Master Data Instansi &amp; Organisasi
+              </h1>
+              <p className="text-[13.5px] font-normal leading-[21px] text-white/90">
+                Direktori hierarki dan struktur organisasi resmi Kementerian
+                Perhubungan mencakup Satuan Kerja (Kantor Induk), Unit Kerja
+                (Kantor/Balai), dan Sub Unit Kerja (Bagian/Bidang).
+              </p>
+            </motion.div>
+
+            {/* Hero Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/master-pegawai"
+                className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/15 text-white text-[12px] font-semibold transition-all backdrop-blur-md cursor-pointer"
+                title="Lihat master data pegawai di lingkungan Kemenhub"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                />
-              </svg>
-              <span>Segarkan</span>
-            </button>
+                <Users className="size-3.5" strokeWidth={2} />
+                <span>Master Pegawai</span>
+              </Link>
+
+              <button
+                onClick={() => setIsSyncModalOpen(true)}
+                disabled={isSyncing}
+                className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/15 text-white text-[12px] font-semibold transition-all backdrop-blur-md cursor-pointer disabled:opacity-50"
+                title="Sinkronkan struktur organisasi dari master SIK"
+              >
+                <svg
+                  className={`size-3.5 ${isSyncing ? "animate-spin" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                <span>
+                  {isSyncing ? "Menyinkronkan..." : "Sinkronkan dari SIK"}
+                </span>
+              </button>
+
+              <button
+                onClick={() => loadMasterData()}
+                disabled={loading}
+                className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-white text-[#0a2244] hover:bg-slate-100 font-semibold text-[12px] transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                <svg
+                  className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                <span>Segarkan</span>
+              </button>
+            </div>
           </div>
         </div>
+      </section>
 
-        {/* 4 Overview Statistics Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {/* Card 1: Satuan Kerja */}
-          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">
-                Satuan Kerja
+      {/* 3. MAIN CONTENT CONTAINER (Seragam dengan DashboardPage) */}
+      <main className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 -mt-10 relative z-20 pb-16 flex-1 flex flex-col gap-5">
+        {/* 4 Overview Statistics Floating Card (Seragam dengan DashboardExecutiveJpCard) */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="bg-gray-100 border border-[#e2e6eb] rounded-[14px] p-5.5 shadow-[0px_12px_24px_rgba(0,0,0,0.09)] w-full relative overflow-hidden transition-all"
+        >
+          {/* Background Pattern Image */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 opacity-[0.06] invert rounded-[14px] overflow-hidden pointer-events-none"
+            style={{
+              backgroundImage: 'url("/hero-background.svg")',
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundRepeat: "no-repeat",
+            }}
+          />
+
+          <div className="relative z-10 flex flex-col gap-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-bold tracking-[0.6px] uppercase text-[#64748b]">
+                Ringkasan Struktur Organisasi Kemenhub
               </span>
-              <div className="size-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                <svg
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                  />
-                </svg>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {/* Card 1: Satuan Kerja */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-blue-50 border border-blue-200/70 flex items-center justify-center text-[#0a2540] shrink-0">
+                  <Building2 className="size-5" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Satuan Kerja
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {stats.totalSatker.toLocaleString("id-ID")}
+                  </div>
+                  <div className="text-[11px] text-[#0a2540] font-medium">
+                    Kantor Induk / Badan / Ditjen
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Unit Kerja */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-700 shrink-0">
+                  <Landmark className="size-5" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Unit Kerja
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {stats.totalUnit.toLocaleString("id-ID")}
+                  </div>
+                  <div className="text-[11px] text-emerald-700 font-medium">
+                    Kantor / Balai / Pusat
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Sub Unit Kerja */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-indigo-50 border border-indigo-200/70 flex items-center justify-center text-indigo-700 shrink-0">
+                  <LayoutGrid className="size-5" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Sub Unit Kerja
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {stats.totalSubUnit.toLocaleString("id-ID")}
+                  </div>
+                  <div className="text-[11px] text-indigo-700 font-medium">
+                    Bagian / Bidang / Subbag
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Total Pegawai Terpetakan */}
+              <div className="flex items-center gap-3.5 bg-white/85 backdrop-blur-xs border border-[#e2e6eb] rounded-[12px] p-3.5 shadow-2xs">
+                <div className="size-11 rounded-[10px] bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-700 shrink-0">
+                  <Users className="size-5" strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#64748b] uppercase tracking-[0.5px]">
+                    Total Pegawai
+                  </div>
+                  <div className="text-[22px] font-extrabold text-[#0f172a] leading-tight mt-0.5 tracking-[-0.4px]">
+                    {stats.totalPegawai.toLocaleString("id-ID")}
+                  </div>
+                  <div className="text-[11px] text-[#64748b]">
+                    Pegawai aktif terpetakan
+                  </div>
+                </div>
               </div>
             </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {stats.totalSatker}
-            </div>
-            <p className="text-xs text-blue-600 font-medium mt-1">
-              Kantor Induk / Badan / Ditjen
-            </p>
           </div>
-
-          {/* Card 2: Unit Kerja */}
-          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">
-                Unit Kerja
-              </span>
-              <div className="size-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <svg
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"
-                  />
-                </svg>
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {stats.totalUnit}
-            </div>
-            <p className="text-xs text-emerald-600 font-medium mt-1">
-              Kantor / Balai / Pusat
-            </p>
-          </div>
-
-          {/* Card 3: Sub Unit Kerja */}
-          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">
-                Sub Unit Kerja
-              </span>
-              <div className="size-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <svg
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M4 6h16M4 10h16M4 14h16M4 18h16"
-                  />
-                </svg>
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {stats.totalSubUnit}
-            </div>
-            <p className="text-xs text-indigo-600 font-medium mt-1">
-              Bagian / Bidang / Subbag
-            </p>
-          </div>
-
-          {/* Card 4: Total Pegawai Terpetakan */}
-          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">
-                Total Pegawai
-              </span>
-              <div className="size-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <svg
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                  />
-                </svg>
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {stats.totalPegawai}
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Pegawai aktif terpetakan
-            </p>
-          </div>
-        </div>
+        </motion.div>
 
         {/* Level & Hierarchy Tab Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e2e6eb] pb-3">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setActiveTab("tree")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-2 rounded-[10px] text-xs sm:text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === "tree"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                  ? "bg-[#0a2244] text-white shadow-xs"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border border-[#e2e6eb]"
               }`}
             >
               <svg
@@ -924,10 +960,10 @@ function MasterInstansiContent() {
             <button
               type="button"
               onClick={() => setActiveTab("satker")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-2 rounded-[10px] text-xs sm:text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === "satker"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                  ? "bg-[#0a2244] text-white shadow-xs"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border border-[#e2e6eb]"
               }`}
             >
               <span>Satuan Kerja</span>
@@ -945,10 +981,10 @@ function MasterInstansiContent() {
             <button
               type="button"
               onClick={() => setActiveTab("unit")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-2 rounded-[10px] text-xs sm:text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === "unit"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                  ? "bg-[#0a2244] text-white shadow-xs"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border border-[#e2e6eb]"
               }`}
             >
               <span>Unit Kerja</span>
@@ -966,10 +1002,10 @@ function MasterInstansiContent() {
             <button
               type="button"
               onClick={() => setActiveTab("subunit")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-2 rounded-[10px] text-xs sm:text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === "subunit"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                  ? "bg-[#0a2244] text-white shadow-xs"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border border-[#e2e6eb]"
               }`}
             >
               <span>Sub Unit Kerja</span>
@@ -991,14 +1027,14 @@ function MasterInstansiContent() {
               <button
                 type="button"
                 onClick={expandAllTree}
-                className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-[#e2e6eb] cursor-pointer transition-colors"
               >
                 Buka Semua
               </button>
               <button
                 type="button"
                 onClick={collapseAllTree}
-                className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-[#e2e6eb] cursor-pointer transition-colors"
               >
                 Tutup Semua
               </button>
@@ -1007,7 +1043,7 @@ function MasterInstansiContent() {
         </div>
 
         {/* Filter & Search Toolbar */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs mb-6">
+        <div className="bg-white rounded-[14px] p-4 sm:p-5 border border-[#e2e6eb] shadow-xs">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
             {/* Search Input */}
             <div className="relative flex-1">

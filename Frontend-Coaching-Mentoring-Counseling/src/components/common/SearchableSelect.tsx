@@ -295,11 +295,11 @@ export default function SearchableSelect({
 
             {/* Filtered Option Items */}
             {filteredOptions.length > 0 ? (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, idx) => {
                 const isSelected = value === opt.value;
                 return (
                   <button
-                    key={opt.value}
+                    key={`${opt.value}-${opt.code || ""}-${idx}`}
                     type="button"
                     onClick={() => handleSelect(opt.value)}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${

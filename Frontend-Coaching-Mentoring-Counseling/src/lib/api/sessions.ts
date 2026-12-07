@@ -11,14 +11,59 @@ export interface ApiUser {
   email: string;
   full_name: string;
   role: string;
+  phone?: string;
   avatar_url?: string;
+  provider?: string;
+  is_active?: boolean;
+  gelar_depan?: string;
+  gelar_belakang?: string;
+  nama_lengkap_gelar?: string;
+  tempat_lahir?: string;
+  tanggal_lahir?: string;
+  jenis_kelamin?: string;
+  agama?: string;
   jabatan?: string;
+  jenis_jabatan?: string;
   unit_kerja?: string;
+  sub_unit_kerja?: string;
+  sub_unit_kerja_kode?: string;
   satuan_kerja?: string;
+  instansi_induk?: string;
+  eselon?: string;
+  status_kepegawaian?: string;
+  pendidikan_terakhir?: string;
   pangkat_golongan?: string;
   atasan_langsung_nip?: string;
   atasan_langsung_nama?: string;
   atasan_langsung_jabatan?: string;
+  masa_kerja_tahun?: number;
+  masa_kerja_bulan?: number;
+  is_coach?: boolean;
+  is_mentor?: boolean;
+  is_consultant?: boolean;
+  is_practitioner_available?: boolean;
+  sik_synced_at?: string;
+}
+
+export interface UpdateUserProfileInput {
+  full_name?: string;
+  email?: string;
+  phone?: string;
+  avatar_url?: string;
+  gelar_depan?: string;
+  gelar_belakang?: string;
+  tempat_lahir?: string;
+  tanggal_lahir?: string;
+  jenis_kelamin?: string;
+  agama?: string;
+  jabatan?: string;
+  jenis_jabatan?: string;
+  pangkat_golongan?: string;
+  unit_kerja?: string;
+  sub_unit_kerja?: string;
+  satuan_kerja?: string;
+  eselon?: string;
+  pendidikan_terakhir?: string;
 }
 
 export interface ApiSessionPeserta {
@@ -32,9 +77,14 @@ export interface ApiSessionPeserta {
   unit_kerja?: string;
   satuan_kerja?: string;
   role_in_session?: string; // 'utama' | 'anggota'
+  is_moderator?: boolean;   // Maks. 1 peserta moderator khusus pada sesi ini
   current_jp?: number;
   target_jp?: number;
   status?: string;
+  hasil_coaching?: string;
+  hasil_tindak_lanjut?: string;
+  hasil_dampak_kinerja?: string;
+  hasil_submitted_at?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -95,12 +145,156 @@ export interface ApiMeeting {
   updated_at: string;
 }
 
+export interface ApiSessionActivityLog {
+  id: string;
+  session_id: string;
+  category:
+    | "pembuatan_sesi"
+    | "peserta_moderator"
+    | "pertemuan"
+    | "laporan_peserta"
+    | "pelaksanaan"
+    | "verifikasi"
+    | string;
+  action: string;
+  title: string;
+  description?: string;
+  actor_user_id?: string;
+  actor_nip?: string;
+  actor_name?: string;
+  actor_role?: string;
+  target_type?: string;
+  target_id?: string;
+  target_label?: string;
+  metadata?: string;
+  created_at: string;
+}
+
+export interface ApiSessionChatRead {
+  id: string;
+  message_id: string;
+  session_id: string;
+  reader_id: string;
+  reader_nip?: string;
+  reader_name: string;
+  reader_role: string;
+  read_at: string;
+}
+
+export interface ApiSessionChatPollOption {
+  id: string;
+  text: string;
+}
+
+export interface ApiSessionChatPollVote {
+  id: string;
+  message_id: string;
+  session_id: string;
+  option_id: string;
+  voter_id: string;
+  voter_nip?: string;
+  voter_name: string;
+  voter_role: string;
+  created_at: string;
+}
+
+export interface ApiSessionChatStar {
+  id: string;
+  message_id: string;
+  session_id: string;
+  user_id: string;
+  created_at: string;
+}
+
+export interface ApiToggleChatStarResult {
+  message_id: string;
+  is_starred: boolean;
+  star_count: number;
+}
+
+export interface ApiSessionChatMessage {
+  id: string;
+  session_id: string;
+  sender_id: string;
+  sender_nip?: string;
+  sender_name: string;
+  sender_role: string;
+  message_type?: "text" | "document" | "media" | "poll" | string;
+  content: string;
+  attachment_url?: string;
+  attachment_name?: string;
+  attachment_mime?: string;
+  attachment_size?: number;
+  poll_question?: string;
+  poll_options?: string; // JSON array of ApiSessionChatPollOption
+  poll_allow_multiple?: boolean;
+  is_pinned?: boolean;
+  pinned_at?: string;
+  pinned_by_name?: string;
+  edited_at?: string;
+  is_deleted?: boolean;
+  deleted_at?: string;
+  deleted_by_name?: string;
+  reads: ApiSessionChatRead[];
+  poll_votes?: ApiSessionChatPollVote[];
+  stars?: ApiSessionChatStar[];
+  created_at: string;
+}
+
+export interface ApiChatReadReceiptEvent {
+  session_id: string;
+  message_ids: string[];
+  reader_id: string;
+  reader_nip?: string;
+  reader_name: string;
+  reader_role: string;
+  read_at: string;
+}
+
+export interface ApiChatOnlineParticipant {
+  user_id: string;
+  user_name: string;
+  user_role: string;
+}
+
+export interface ApiChatPresencePayload {
+  session_id: string;
+  online_count: number;
+  online_users: ApiChatOnlineParticipant[];
+}
+
+export interface ApiSessionCertificate {
+  id: string;
+  session_id: string;
+  session_peserta_id?: string;
+  peserta_nip: string;
+  peserta_nama: string;
+  peserta_jabatan?: string;
+  peserta_unit_kerja?: string;
+  certificate_code: string;
+  certificate_number: string;
+  verification_hash: string;
+  session_type: string;
+  session_title: string;
+  practitioner_name?: string;
+  practitioner_nip?: string;
+  verifikator_name?: string;
+  verifikator_nip?: string;
+  jp_earned: number;
+  issued_at: string;
+  status: "VALID" | "REVOKED" | string;
+  scan_count: number;
+  last_scanned_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface ApiSession {
   id: string;
   client_id: string;
   practitioner_id?: string;
   type: string;              // "coaching" | "mentoring" | "counseling"
-  status: string;            // "pending" | "rejected" | "confirmed" | "completed" | "cancelled"
+  status: string;            // "awaiting_practitioner" | "declined" | "pending" | "rejected" | "confirmed" | "completed" | "cancelled"
   title?: string;
   topic?: string;
   objective?: string;
@@ -113,6 +307,16 @@ export interface ApiSession {
   alert_text?: string;
   alert_author?: string;
   notes?: string;
+  practitioner_decision?: "accepted" | "declined" | string;
+  practitioner_note?: string;
+  practitioner_decided_at?: string;
+  practitioner_decided_by?: string;
+  hasil_coaching?: string;
+  hasil_tindak_lanjut?: string;
+  hasil_dampak_kinerja?: string;
+  hasil_submitted_at?: string;
+  hasil_submitted_by?: string;
+  hasil_submitted_nip?: string;
   atasan_nip?: string;
   atasan_nama?: string;
   atasan_jabatan?: string;
@@ -121,6 +325,7 @@ export interface ApiSession {
   peserta_list?: ApiSessionPeserta[];
   pertemuan_list?: ApiSessionPertemuan[];
   meetings?: ApiMeeting[];
+  activity_logs?: ApiSessionActivityLog[];
   practitioner?: ApiUser;
   client?: ApiUser & {
     atasan_langsung_nip?: string;
@@ -320,24 +525,115 @@ async function apiFetch<T>(
 
 // ─── Session Endpoints ────────────────────────────────────────────────────────
 
+export interface SessionAccessScope {
+  level: "all" | "satuan_kerja" | "unit_kerja" | "sub_unit" | "mine" | string;
+  label?: string;
+  eselon_level?: number;
+  satuan_kerja?: string;
+  unit_kerja?: string;
+  sub_unit_kerja?: string;
+  sub_unit_kerja_kode?: string;
+}
+
+export interface PaginatedSessionsResponse {
+  items: ApiSession[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+  access_scope?: SessionAccessScope;
+}
+
 export async function fetchSessions(filters?: {
   status?: string;
   type?: string;
   search?: string;
+  scope?: "mine" | "hierarchy" | "all";
 }): Promise<ApiSession[]> {
   const params = new URLSearchParams();
   if (filters?.status) params.set("status", filters.status);
   if (filters?.type) params.set("type", filters.type);
   if (filters?.search) params.set("search", filters.search);
+  if (filters?.scope) params.set("scope", filters.scope);
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const result = await apiFetch<ApiSession[] | { sessions: ApiSession[] }>(
-    `/sessions${qs}`
-  );
-  // Handle both array and { sessions: [] }
+  const result = await apiFetch<
+    ApiSession[] | { sessions?: ApiSession[]; items?: ApiSession[] }
+  >(`/sessions${qs}`);
+  // Handle array, { sessions: [] }, or { items: [] }
   if (Array.isArray(result)) return result;
-  if (result && typeof result === "object" && "sessions" in result)
-    return (result as { sessions: ApiSession[] }).sessions ?? [];
+  if (result && typeof result === "object") {
+    if (Array.isArray(result.items)) return result.items;
+    if (Array.isArray(result.sessions)) return result.sessions;
+  }
   return [];
+}
+
+/**
+ * Mengambil daftar sesi secara terpaginasi dari backend (server-side limit, offset, filter & search)
+ */
+export async function fetchSessionsPaginated(params?: {
+  page?: number;
+  limit?: number;
+  status?: string;
+  type?: string;
+  search?: string;
+  sort?: string;
+  scope?: "mine" | "hierarchy" | "all";
+}): Promise<PaginatedSessionsResponse> {
+  const page = Math.max(1, params?.page ?? 1);
+  const limit = Math.min(100, Math.max(1, params?.limit ?? 5));
+
+  const query = new URLSearchParams();
+  query.set("page", String(page));
+  query.set("limit", String(limit));
+
+  if (params?.status && params.status !== "all" && params.status !== "semua") {
+    query.set("status", params.status);
+  }
+  if (params?.type && params.type !== "all" && params.type !== "semua") {
+    const lowerType = params.type.toLowerCase();
+    const normalizedType =
+      lowerType === "konseling" ? "counseling" : lowerType;
+    query.set("type", normalizedType);
+  }
+  if (params?.search && params.search.trim()) {
+    query.set("search", params.search.trim());
+  }
+  if (params?.sort && params.sort.trim()) {
+    query.set("sort", params.sort.trim());
+  }
+  if (params?.scope) {
+    query.set("scope", params.scope);
+  }
+
+  const result = await apiFetch<PaginatedSessionsResponse | ApiSession[]>(
+    `/sessions?${query.toString()}`
+  );
+
+  // Fallback if backend returns plain array
+  if (Array.isArray(result)) {
+    const start = (page - 1) * limit;
+    const sliced = result.slice(start, start + limit);
+    return {
+      items: sliced,
+      total: result.length,
+      page,
+      limit,
+      total_pages: Math.max(1, Math.ceil(result.length / limit)),
+    };
+  }
+
+  return {
+    items: Array.isArray(result?.items) ? result.items : [],
+    total: typeof result?.total === "number" ? result.total : 0,
+    page: typeof result?.page === "number" ? result.page : page,
+    limit: typeof result?.limit === "number" ? result.limit : limit,
+    total_pages:
+      typeof result?.total_pages === "number"
+        ? Math.max(1, result.total_pages)
+        : 1,
+    access_scope: result?.access_scope,
+  };
 }
 
 export async function fetchSession(id: string): Promise<ApiSession> {
@@ -361,6 +657,22 @@ export async function updateSessionStatus(
   await apiFetch<void>(`/sessions/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status, notes }),
+  });
+}
+
+export interface SubmitHasilCoachingInput {
+  hasil_coaching: string;
+  hasil_tindak_lanjut?: string;
+  hasil_dampak_kinerja?: string;
+}
+
+export async function submitHasilCoaching(
+  sessionId: string,
+  input: SubmitHasilCoachingInput
+): Promise<ApiSession> {
+  return apiFetch<ApiSession>(`/sessions/${sessionId}/hasil-coaching`, {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }
 
@@ -416,6 +728,43 @@ export async function addSessionPeserta(sessionId: string, input: PesertaInput):
   });
 }
 
+export interface UpdateSessionInput {
+  title?: string;
+  topic?: string;
+  objective?: string;
+  type?: string;
+  session_format?: string;
+  target_jp?: number;
+  notes?: string;
+  practitioner_id?: string;
+  practitioner_nip?: string;
+  client_nip?: string;
+  atasan_nip?: string;
+  atasan_nama?: string;
+  atasan_jabatan?: string;
+  peserta?: PesertaInput[];
+}
+
+export async function updateSession(
+  sessionId: string,
+  input: UpdateSessionInput
+): Promise<ApiSession> {
+  return apiFetch<ApiSession>(`/sessions/${sessionId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function setSessionModerator(
+  sessionId: string,
+  pesertaId: string | null
+): Promise<ApiSession> {
+  return apiFetch<ApiSession>(`/sessions/${sessionId}/moderator`, {
+    method: "PUT",
+    body: JSON.stringify({ peserta_id: pesertaId }),
+  });
+}
+
 // ─── Child: session_pertemuan Endpoints ──────────────────────────────────────
 
 export async function fetchSessionPertemuan(sessionId: string): Promise<ApiSessionPertemuan[]> {
@@ -449,6 +798,449 @@ export async function fetchCatatanPertemuan(
   return [];
 }
 
+export async function deleteCatatanPertemuan(
+  sessionId: string,
+  pertemuanId: string,
+  nip?: string
+): Promise<void> {
+  const qs = nip && nip.trim() ? `?nip=${encodeURIComponent(nip.trim())}` : "";
+  await apiFetch<void>(
+    `/sessions/${sessionId}/pertemuan/${pertemuanId}/catatan${qs}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function fetchSessionActivities(
+  sessionId: string,
+  category?: string
+): Promise<ApiSessionActivityLog[]> {
+  const qs = category && category !== "semua" ? `?category=${encodeURIComponent(category)}` : "";
+  const result = await apiFetch<ApiSessionActivityLog[] | { data: ApiSessionActivityLog[] }>(
+    `/sessions/${sessionId}/activities${qs}`
+  );
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === "object" && "data" in result) {
+    return (result as { data: ApiSessionActivityLog[] }).data;
+  }
+  return [];
+}
+
+// ─── Session Real-Time Live Chat / Diskusi Endpoints ────────────────────────
+
+export async function fetchSessionChatMessages(
+  sessionId: string
+): Promise<ApiSessionChatMessage[]> {
+  const result = await apiFetch<ApiSessionChatMessage[] | { data: ApiSessionChatMessage[] }>(
+    `/sessions/${sessionId}/chat`
+  );
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === "object" && "data" in result) {
+    return (result as { data: ApiSessionChatMessage[] }).data ?? [];
+  }
+  return [];
+}
+
+export function resolveChatAttachmentUrl(url?: string): string {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("blob:")) {
+    return url;
+  }
+  const backendOrigin = API_BASE.replace(/\/api\/v1\/?$/, "");
+  return `${backendOrigin}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
+export async function sendSessionChatMessage(
+  sessionId: string,
+  content: string
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat`, {
+    method: "POST",
+    body: JSON.stringify({ message_type: "text", content }),
+  });
+}
+
+export async function sendSessionChatPoll(
+  sessionId: string,
+  input: {
+    question: string;
+    options: string[];
+    allowMultiple?: boolean;
+  }
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat`, {
+    method: "POST",
+    body: JSON.stringify({
+      message_type: "poll",
+      poll_question: input.question,
+      poll_options: input.options,
+      poll_allow_multiple: Boolean(input.allowMultiple),
+    }),
+  });
+}
+
+export async function uploadSessionChatFile(
+  sessionId: string,
+  file: File,
+  kind: "media" | "document",
+  caption?: string
+): Promise<ApiSessionChatMessage> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("kind", kind);
+  if (caption && caption.trim()) {
+    formData.append("content", caption.trim());
+  }
+
+  const res = await fetch(`${API_BASE}/sessions/${sessionId}/chat/upload`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${getAuthToken()}`,
+    },
+    body: formData,
+  });
+
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      message = body.error || body.message || message;
+    } catch {}
+    throw new Error(message);
+  }
+
+  const body = await res.json();
+  return (body.data ?? body) as ApiSessionChatMessage;
+}
+
+export async function updateSessionChatMessage(
+  sessionId: string,
+  messageId: string,
+  content: string
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat/${messageId}`, {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function deleteSessionChatMessage(
+  sessionId: string,
+  messageId: string
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat/${messageId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function togglePinSessionChatMessage(
+  sessionId: string,
+  messageId: string
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat/${messageId}/pin`, {
+    method: "POST",
+  });
+}
+
+export async function toggleStarSessionChatMessage(
+  sessionId: string,
+  messageId: string
+): Promise<ApiToggleChatStarResult> {
+  return apiFetch<ApiToggleChatStarResult>(`/sessions/${sessionId}/chat/${messageId}/star`, {
+    method: "POST",
+  });
+}
+
+export async function voteSessionChatPoll(
+  sessionId: string,
+  messageId: string,
+  optionId: string
+): Promise<ApiSessionChatMessage> {
+  return apiFetch<ApiSessionChatMessage>(`/sessions/${sessionId}/chat/${messageId}/vote`, {
+    method: "POST",
+    body: JSON.stringify({ option_id: optionId }),
+  });
+}
+
+export async function markSessionChatRead(
+  sessionId: string,
+  messageIds?: string[]
+): Promise<ApiChatReadReceiptEvent> {
+  return apiFetch<ApiChatReadReceiptEvent>(`/sessions/${sessionId}/chat/read`, {
+    method: "POST",
+    body: JSON.stringify({ message_ids: messageIds ?? [] }),
+  });
+}
+
+export interface ChatStreamCallbacks {
+  onConnected?: (presence: ApiChatPresencePayload) => void;
+  onMessage?: (message: ApiSessionChatMessage) => void;
+  onMessageUpdated?: (message: ApiSessionChatMessage) => void;
+  onReadReceipt?: (receipt: ApiChatReadReceiptEvent) => void;
+  onPresence?: (presence: ApiChatPresencePayload) => void;
+  onStatusChange?: (status: "connecting" | "live" | "reconnecting") => void;
+}
+
+/**
+ * Connects to the real-time session discussion stream using native WebSocket
+ * (backed by NATS Pub/Sub on the Go server) with automatic exponential-backoff
+ * reconnect and seamless SSE fallback if WebSocket cannot be established.
+ */
+export function subscribeSessionChatStream(
+  sessionId: string,
+  callbacks: ChatStreamCallbacks
+): () => void {
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let controller: AbortController | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let attempt = 0;
+  let wsConsecutiveFailures = 0;
+
+  const dispatchEvent = (eventName: string, parsed: unknown) => {
+    if (!parsed) return;
+    if (eventName === "connected") {
+      callbacks.onConnected?.(parsed as ApiChatPresencePayload);
+    } else if (eventName === "message") {
+      callbacks.onMessage?.(parsed as ApiSessionChatMessage);
+    } else if (eventName === "message_updated") {
+      callbacks.onMessageUpdated?.(parsed as ApiSessionChatMessage);
+    } else if (eventName === "read_receipt") {
+      callbacks.onReadReceipt?.(parsed as ApiChatReadReceiptEvent);
+    } else if (eventName === "presence") {
+      callbacks.onPresence?.(parsed as ApiChatPresencePayload);
+    }
+  };
+
+  const scheduleReconnect = () => {
+    if (closed) return;
+    attempt += 1;
+    callbacks.onStatusChange?.("reconnecting");
+    const delayMs = Math.min(5000, 1200 * attempt);
+    retryTimer = setTimeout(() => {
+      if (!closed) {
+        connect();
+      }
+    }, delayMs);
+  };
+
+  const connectSSEFallback = async (token: string) => {
+    controller = new AbortController();
+    callbacks.onStatusChange?.(attempt === 0 ? "connecting" : "reconnecting");
+
+    try {
+      const res = await fetch(`${API_BASE}/sessions/${sessionId}/chat/stream`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "text/event-stream",
+        },
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        throw new Error(`SSE stream failed with HTTP ${res.status}`);
+      }
+
+      attempt = 0;
+      callbacks.onStatusChange?.("live");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+
+      while (!closed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let sepIndex = buffer.indexOf("\n\n");
+        while (sepIndex !== -1) {
+          const rawBlock = buffer.slice(0, sepIndex).replace(/\r/g, "");
+          buffer = buffer.slice(sepIndex + 2);
+
+          let eventName = "message";
+          const dataLines: string[] = [];
+          for (const line of rawBlock.split("\n")) {
+            if (!line || line.startsWith(":")) continue;
+            if (line.startsWith("event:")) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length > 0) {
+            try {
+              dispatchEvent(eventName, JSON.parse(dataLines.join("\n")));
+            } catch {}
+          }
+          sepIndex = buffer.indexOf("\n\n");
+        }
+      }
+    } catch {
+      // Disconnected — handled below
+    }
+
+    scheduleReconnect();
+  };
+
+  const connect = () => {
+    if (closed) return;
+    const token = getAuthToken();
+    if (!token) {
+      callbacks.onStatusChange?.("reconnecting");
+      return;
+    }
+
+    // Prefer native WebSocket; fall back to SSE if WebSocket fails twice consecutively or isn't available
+    const canUseWS =
+      typeof window !== "undefined" &&
+      typeof window.WebSocket === "function" &&
+      wsConsecutiveFailures < 2;
+
+    if (!canUseWS) {
+      void connectSSEFallback(token);
+      return;
+    }
+
+    callbacks.onStatusChange?.(attempt === 0 ? "connecting" : "reconnecting");
+    let wsBase: string;
+    if (/^https?:\/\//i.test(API_BASE)) {
+      wsBase = API_BASE.replace(/^http:\/\//i, "ws://").replace(/^https:\/\//i, "wss://");
+    } else if (/^wss?:\/\//i.test(API_BASE)) {
+      wsBase = API_BASE;
+    } else {
+      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const cleanPath = API_BASE.startsWith("/") ? API_BASE : `/${API_BASE}`;
+      wsBase = `${wsProto}//${window.location.host}${cleanPath}`;
+    }
+    const wsUrl = `${wsBase}/sessions/${sessionId}/chat/ws?token=${encodeURIComponent(token)}`;
+
+    let opened = false;
+    try {
+      const socket = new WebSocket(wsUrl);
+      ws = socket;
+
+      socket.onopen = () => {
+        if (closed) {
+          socket.close();
+          return;
+        }
+        opened = true;
+        attempt = 0;
+        wsConsecutiveFailures = 0;
+        callbacks.onStatusChange?.("live");
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            try {
+              socket.send(JSON.stringify({ type: "ping" }));
+            } catch {}
+          }
+        }, 25000);
+      };
+
+      socket.onmessage = (ev) => {
+        if (closed || typeof ev.data !== "string") return;
+        try {
+          const frame = JSON.parse(ev.data) as { type?: string; payload?: unknown };
+          if (frame && frame.type) {
+            dispatchEvent(frame.type, frame.payload);
+          }
+        } catch {}
+      };
+
+      socket.onerror = () => {
+        // Closed handler handles reconnect / fallback
+      };
+
+      socket.onclose = () => {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (ws === socket) {
+          ws = null;
+        }
+        if (closed) return;
+        if (!opened) {
+          wsConsecutiveFailures += 1;
+        }
+        scheduleReconnect();
+      };
+    } catch {
+      wsConsecutiveFailures += 1;
+      void connectSSEFallback(token);
+    }
+  };
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (pingTimer) clearInterval(pingTimer);
+    if (ws) {
+      try {
+        ws.close();
+      } catch {}
+      ws = null;
+    }
+    if (controller) controller.abort();
+  };
+}
+
+// ─── Unique Per-Participant Certificate & Public Barcode Tracking Endpoints ──
+
+export async function fetchMyCertificates(): Promise<ApiSessionCertificate[]> {
+  const result = await apiFetch<
+    ApiSessionCertificate[] | { data: ApiSessionCertificate[] }
+  >("/certificates");
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === "object" && "data" in result) {
+    return (result as { data: ApiSessionCertificate[] }).data ?? [];
+  }
+  return [];
+}
+
+export async function fetchSessionCertificates(
+  sessionId: string
+): Promise<ApiSessionCertificate[]> {
+  const result = await apiFetch<
+    ApiSessionCertificate[] | { data: ApiSessionCertificate[] }
+  >(`/sessions/${sessionId}/certificates`);
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === "object" && "data" in result) {
+    return (result as { data: ApiSessionCertificate[] }).data ?? [];
+  }
+  return [];
+}
+
+/**
+ * Public (no-auth) certificate verification endpoint triggered when scanning a barcode/QR code.
+ */
+export async function verifyCertificatePublic(
+  code: string
+): Promise<ApiSessionCertificate> {
+  const res = await fetch(
+    `${API_BASE}/certificates/verify/${encodeURIComponent(code.trim())}`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    }
+  );
+  if (!res.ok) {
+    let message = `Sertifikat tidak ditemukan (HTTP ${res.status})`;
+    try {
+      const body = await res.json();
+      message = body.error || body.message || message;
+    } catch {}
+    throw new Error(message);
+  }
+  const body = await res.json();
+  return (body.data ?? body) as ApiSessionCertificate;
+}
+
 // ─── User / Practitioners Endpoints ──────────────────────────────────────────
 
 export async function fetchPractitioners(role?: string): Promise<ApiUser[]> {
@@ -464,4 +1256,19 @@ export async function fetchPractitioners(role?: string): Promise<ApiUser[]> {
 
 export async function fetchCurrentUser(): Promise<ApiUser> {
   return apiFetch<ApiUser>("/users/me");
+}
+
+export async function updateCurrentUserProfile(
+  input: UpdateUserProfileInput
+): Promise<ApiUser> {
+  const updated = await apiFetch<ApiUser>("/users/me", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  if (updated && typeof window !== "undefined") {
+    localStorage.setItem("user", JSON.stringify(updated));
+    localStorage.setItem("cmc_user", JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent("cmc_user_updated", { detail: updated }));
+  }
+  return updated;
 }

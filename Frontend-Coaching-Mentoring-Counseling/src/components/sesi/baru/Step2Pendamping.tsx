@@ -8,6 +8,10 @@ import {
   UnitKerjaItem,
 } from "@/lib/api/organization";
 import { SIKPegawai, searchSikPegawai, fetchSikPegawai } from "@/lib/api/sik";
+import {
+  canAssignOtherParticipants,
+  isEligibleVerifikator,
+} from "@/lib/authGuard";
 import AssignPegawaiModal from "./AssignPegawaiModal";
 import PejabatPenilaiModal from "./PejabatPenilaiModal";
 
@@ -24,6 +28,11 @@ export interface LoggedInUserData {
   satuan_kerja?: string;
   satker?: string;
   jabatan?: string;
+  jenis_jabatan?: string;
+  eselon?: string;
+  is_coach?: boolean;
+  is_mentor?: boolean;
+  is_consultant?: boolean;
   gelar_depan?: string;
   gelar_belakang?: string;
   nama_lengkap_gelar?: string;
@@ -37,8 +46,10 @@ export interface LoggedInUserData {
 }
 
 interface Step2PendampingProps {
+  jenisKegiatan?: "coaching" | "mentoring" | "counseling";
   selectedCoach: string;
-  onSelectCoach: (coach: string, coachId?: string) => void;
+  selectedCoachNip?: string;
+  onSelectCoach: (coach: string, coachId?: string, coachNip?: string) => void;
   onOpenCoachModal: () => void;
   atasanLangsung: string;
   jabatanAtasan: string;
@@ -49,6 +60,7 @@ interface Step2PendampingProps {
   tipeSesi?: "1-on-1" | "1-on-group";
   groupPesertaList?: LoggedInUserData[];
   onGroupPesertaListChange?: (pesertaList: LoggedInUserData[]) => void;
+  embedded?: boolean;
 }
 
 function formatDefaultJabatanKepala(unitNama: string): string {
@@ -76,17 +88,30 @@ function formatDefaultJabatanKepala(unitNama: string): string {
   return `Kepala Kantor ${trimmed}`;
 }
 
-function findKepalaKantor(pegawaiList: SIKPegawai[], unitNama: string, subUnitNama?: string) {
+function findKepalaKantor(
+  pegawaiList: SIKPegawai[],
+  unitNama: string,
+  subUnitNama?: string,
+) {
   if (!pegawaiList || pegawaiList.length === 0) return null;
+
+  // Hanya Pejabat Struktural atau Pimpinan yang dapat menjadi Verifikator
+  const eligibleList = pegawaiList.filter((p) => isEligibleVerifikator(p));
+  if (eligibleList.length === 0) return null;
 
   // 0. Prioritas Spesifik: Kepala Sub-Unit Kerja / Kepala Bidang / Kepala Bagian langsung
   if (subUnitNama && subUnitNama.trim()) {
     const cleanSub = subUnitNama.toLowerCase().trim();
-    for (const p of pegawaiList) {
+    for (const p of eligibleList) {
       const j = (p.jabatan || "").toLowerCase().trim();
       if (
-        (j.startsWith("kepala ") || j.startsWith("plt. kepala") || j.startsWith("pjs. kepala")) &&
-        (j.includes(cleanSub) || cleanSub.includes(j.replace(/^(plt\.|pjs\.)?\s*kepala\s+/i, "").trim()))
+        (j.startsWith("kepala ") ||
+          j.startsWith("plt. kepala") ||
+          j.startsWith("pjs. kepala")) &&
+        (j.includes(cleanSub) ||
+          cleanSub.includes(
+            j.replace(/^(plt\.|pjs\.)?\s*kepala\s+/i, "").trim(),
+          ))
       ) {
         const depan = p.gelar_depan ? `${p.gelar_depan} ` : "";
         const belakang = p.gelar_belakang ? `, ${p.gelar_belakang}` : "";
@@ -109,12 +134,13 @@ function findKepalaKantor(pegawaiList: SIKPegawai[], unitNama: string, subUnitNa
     "kepala badan",
     "kepala sekretariat",
     "direktur",
-    "inspektur",
+    "inspektur jenderal",
+    "inspektur wilayah",
     "sekretaris badan",
     "sekretaris direktorat",
   ];
 
-  for (const p of pegawaiList) {
+  for (const p of eligibleList) {
     const j = (p.jabatan || "").toLowerCase().trim();
     if (primaryKeywords.some((kw) => j.startsWith(kw) || j.includes(kw))) {
       if (
@@ -134,7 +160,7 @@ function findKepalaKantor(pegawaiList: SIKPegawai[], unitNama: string, subUnitNa
   }
 
   // 2. Prioritas Kedua: Jabatan yang diawali "Kepala " (kecuali seksi/subseksi)
-  for (const p of pegawaiList) {
+  for (const p of eligibleList) {
     const j = (p.jabatan || "").toLowerCase().trim();
     if (
       (j.startsWith("kepala ") ||
@@ -153,11 +179,25 @@ function findKepalaKantor(pegawaiList: SIKPegawai[], unitNama: string, subUnitNa
     }
   }
 
-  // 3. Prioritas Ketiga: Pegawai dengan Eselon pimpinan tertinggi (Eselon I, II, III)
-  const eselonOrder = ["I", "II.A", "II.B", "II", "III.A", "III.B", "III"];
+  // 3. Prioritas Ketiga: Pejabat Struktural dengan Eselon pimpinan tertinggi (Eselon I, II, III, IV)
+  const eselonOrder = [
+    "ESELON I",
+    "I.A",
+    "I.B",
+    "I",
+    "II.A",
+    "II.B",
+    "II",
+    "III.A",
+    "III.B",
+    "III",
+    "IV.A",
+    "IV.B",
+    "IV",
+  ];
   for (const eselon of eselonOrder) {
-    const found = pegawaiList.find(
-      (p) => (p.eselon || "").toUpperCase() === eselon,
+    const found = eligibleList.find(
+      (p) => (p.eselon || "").toUpperCase().trim() === eselon,
     );
     if (found) {
       const depan = found.gelar_depan ? `${found.gelar_depan} ` : "";
@@ -170,28 +210,25 @@ function findKepalaKantor(pegawaiList: SIKPegawai[], unitNama: string, subUnitNa
     }
   }
 
-  // 4. Prioritas Keempat: Pangkat/Golongan tertinggi (IV/e s.d. IV/a)
-  const rankOrder = ["IV/E", "IV/D", "IV/C", "IV/B", "IV/A"];
-  for (const rank of rankOrder) {
-    const found = pegawaiList.find(
-      (p) => (p.golongan_ruang || "").toUpperCase() === rank,
-    );
-    if (found) {
-      const depan = found.gelar_depan ? `${found.gelar_depan} ` : "";
-      const belakang = found.gelar_belakang ? `, ${found.gelar_belakang}` : "";
-      return {
-        nama: `${depan}${found.nama}${belakang}`,
-        jabatan: found.jabatan || formatDefaultJabatanKepala(unitNama),
-        nip: found.nip,
-      };
-    }
-  }
-
-  return null;
+  // Fallback terakhir hanya di antara Pejabat Struktural / Pimpinan yang memenuhi syarat
+  const firstEligible = eligibleList[0];
+  const depan = firstEligible.gelar_depan
+    ? `${firstEligible.gelar_depan} `
+    : "";
+  const belakang = firstEligible.gelar_belakang
+    ? `, ${firstEligible.gelar_belakang}`
+    : "";
+  return {
+    nama: `${depan}${firstEligible.nama}${belakang}`,
+    jabatan: firstEligible.jabatan || formatDefaultJabatanKepala(unitNama),
+    nip: firstEligible.nip,
+  };
 }
 
 export default function Step2Pendamping({
+  jenisKegiatan = "coaching",
   selectedCoach,
+  selectedCoachNip,
   onSelectCoach,
   onOpenCoachModal,
   atasanLangsung,
@@ -203,53 +240,11 @@ export default function Step2Pendamping({
   tipeSesi = "1-on-1",
   groupPesertaList: propGroupPesertaList,
   onGroupPesertaListChange,
+  embedded = false,
 }: Step2PendampingProps) {
-  // 1. Data User yang sedang login
+  // 1. Data User yang sedang login (SSR-safe default; data localStorage dimuat di useEffect agar tidak terjadi hydration mismatch)
   const [currentUser, setCurrentUser] = useState<LoggedInUserData>(() => {
     if (userData?.full_name || userData?.name) return userData;
-    if (typeof window !== "undefined") {
-      try {
-        const stored =
-          localStorage.getItem("user") || localStorage.getItem("cmc_user");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed && (parsed.full_name || parsed.name || parsed.nip)) {
-            return {
-              full_name: parsed.full_name || parsed.nama || parsed.name,
-              nama_lengkap_gelar:
-                parsed.nama_lengkap_gelar ||
-                parsed.full_name ||
-                parsed.nama ||
-                parsed.name,
-              nip: parsed.nip,
-              role: parsed.role || "client",
-              unit:
-                parsed.unit_kerja ||
-                parsed.unit ||
-                parsed.satker ||
-                parsed.satuan_kerja ||
-                parsed.agency,
-              unit_kerja: parsed.unit_kerja || parsed.unit,
-              sub_unit_kerja: parsed.sub_unit_kerja,
-              sub_unit_kerja_kode: parsed.sub_unit_kerja_kode,
-              satuan_kerja: parsed.satuan_kerja || parsed.satker,
-              jabatan: parsed.jabatan,
-              pangkat_golongan:
-                parsed.pangkat_golongan ||
-                (parsed.pangkat
-                  ? `${parsed.pangkat} (${parsed.golongan_ruang || ""})`
-                  : undefined),
-              status_kepegawaian: parsed.status_kepegawaian,
-              pendidikan_terakhir: parsed.pendidikan_terakhir,
-              atasan_langsung_nip: parsed.atasan_langsung_nip,
-              atasan_langsung_nama: parsed.atasan_langsung_nama,
-              atasan_langsung_jabatan: parsed.atasan_langsung_jabatan,
-              sik_synced_at: parsed.sik_synced_at,
-            };
-          }
-        }
-      } catch {}
-    }
     return {
       full_name: "Siti Wahyuni, S.E.",
       nama_lengkap_gelar: "Siti Wahyuni, S.E.",
@@ -287,11 +282,18 @@ export default function Step2Pendamping({
   });
 
   const isInitialGroupSyncedRef = useRef(false);
+  const [hasLoadedClientUser, setHasLoadedClientUser] = useState(
+    Boolean(userData?.full_name || userData?.name),
+  );
 
   useEffect(() => {
     if (propGroupPesertaList && propGroupPesertaList.length > 0) {
       setLocalGroupPesertaList(propGroupPesertaList);
-    } else if (currentUser?.nip && !isInitialGroupSyncedRef.current) {
+    } else if (
+      hasLoadedClientUser &&
+      currentUser?.nip &&
+      !isInitialGroupSyncedRef.current
+    ) {
       isInitialGroupSyncedRef.current = true;
       const init = [currentUser];
       setLocalGroupPesertaList(init);
@@ -299,7 +301,12 @@ export default function Step2Pendamping({
         onGroupPesertaListChange(init);
       }
     }
-  }, [propGroupPesertaList, currentUser, onGroupPesertaListChange]);
+  }, [
+    propGroupPesertaList,
+    currentUser,
+    hasLoadedClientUser,
+    onGroupPesertaListChange,
+  ]);
 
   // Modal State untuk Assign Pegawai
   const [showAssignModal, setShowAssignModal] = useState(false);
@@ -309,6 +316,7 @@ export default function Step2Pendamping({
   useEffect(() => {
     if (userData?.full_name || userData?.name) {
       setCurrentUser(userData);
+      setHasLoadedClientUser(true);
       return;
     }
 
@@ -317,24 +325,40 @@ export default function Step2Pendamping({
         localStorage.getItem("user") || localStorage.getItem("cmc_user");
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed && (parsed.full_name || parsed.name)) {
+        if (
+          parsed &&
+          (parsed.full_name || parsed.nama || parsed.name || parsed.nip)
+        ) {
           setCurrentUser({
-            full_name: parsed.full_name || parsed.name,
+            full_name: parsed.full_name || parsed.nama || parsed.name,
             nama_lengkap_gelar:
-              parsed.nama_lengkap_gelar || parsed.full_name || parsed.name,
+              parsed.nama_lengkap_gelar ||
+              parsed.full_name ||
+              parsed.nama ||
+              parsed.name,
             nip: parsed.nip,
-            role: parsed.role,
+            role: parsed.role || "client",
             unit:
               parsed.unit_kerja ||
               parsed.unit ||
-              parsed.agency ||
-              parsed.satker,
+              parsed.satker ||
+              parsed.satuan_kerja ||
+              parsed.agency,
             unit_kerja: parsed.unit_kerja || parsed.unit,
             sub_unit_kerja: parsed.sub_unit_kerja,
             sub_unit_kerja_kode: parsed.sub_unit_kerja_kode,
             satuan_kerja: parsed.satuan_kerja || parsed.satker,
             jabatan: parsed.jabatan,
-            pangkat_golongan: parsed.pangkat_golongan,
+            jenis_jabatan: parsed.jenis_jabatan,
+            eselon: parsed.eselon,
+            is_coach: Boolean(parsed.is_coach),
+            is_mentor: Boolean(parsed.is_mentor),
+            is_consultant: Boolean(parsed.is_consultant),
+            pangkat_golongan:
+              parsed.pangkat_golongan ||
+              (parsed.pangkat
+                ? `${parsed.pangkat} (${parsed.golongan_ruang || ""})`
+                : undefined),
             status_kepegawaian: parsed.status_kepegawaian,
             pendidikan_terakhir: parsed.pendidikan_terakhir,
             atasan_langsung_nip: parsed.atasan_langsung_nip,
@@ -345,6 +369,7 @@ export default function Step2Pendamping({
         }
       }
     } catch {}
+    setHasLoadedClientUser(true);
   }, [userData]);
 
   // Load referensi Unit Kerja untuk mencocokkan kode unit kerja
@@ -361,6 +386,40 @@ export default function Step2Pendamping({
   // Periksa apakah user memiliki peran admin / super_admin
   const isAdmin =
     currentUser.role === "admin" || currentUser.role === "super_admin";
+
+  // Hanya Pejabat Struktural, Admin, dan Coach / Mentor / Consultant yang boleh menugaskan peserta selain dirinya sendiri
+  const canAssignOthers = canAssignOtherParticipants(currentUser);
+
+  // Jika user tidak berwenang menugaskan peserta lain, pastikan penugasan kembali ke diri sendiri
+  useEffect(() => {
+    if (!hasLoadedClientUser || canAssignOthers) return;
+    if (localAssignedPegawai) {
+      setLocalAssignedPegawai(null);
+      if (onAssignedPegawaiChange) {
+        onAssignedPegawaiChange(null);
+      }
+    }
+    if (
+      currentUser.nip &&
+      localGroupPesertaList.some(
+        (p) => p.nip && p.nip.trim() !== currentUser.nip?.trim(),
+      )
+    ) {
+      const onlySelf = [currentUser];
+      setLocalGroupPesertaList(onlySelf);
+      if (onGroupPesertaListChange) {
+        onGroupPesertaListChange(onlySelf);
+      }
+    }
+  }, [
+    hasLoadedClientUser,
+    canAssignOthers,
+    localAssignedPegawai,
+    localGroupPesertaList,
+    currentUser,
+    onAssignedPegawaiChange,
+    onGroupPesertaListChange,
+  ]);
 
   // Cocokkan data unit kerja user dengan referensi untuk mendapatkan kode unit kerja
   const matchedUnitKerja = useMemo(() => {
@@ -410,25 +469,6 @@ export default function Step2Pendamping({
     activeUser.name ||
     "Siti Wahyuni, S.E.";
   const displayNip = activeUser.nip || "198904122014031002";
-  const displayPangkatGolongan =
-    activeUser.pangkat_golongan || "Penata Muda Tk. I (III/b)";
-  const displayStatus = activeUser.status_kepegawaian || "PNS";
-  const displayJabatan =
-    activeUser.jabatan ||
-    (activeUser.role === "coach"
-      ? "Coach Fungsional"
-      : activeUser.role === "mentor"
-        ? "Mentor Senior"
-        : activeUser.role === "counselor"
-          ? "Konselor ASN"
-          : "Analis SDM Aparatur Ahli Pertama");
-  const displayUnit =
-    activeUser.unit_kerja ||
-    activeUser.unit ||
-    activeUser.agency ||
-    activeUser.satker ||
-    unitKerjaNama;
-  const displayJabatanUnit = `${displayJabatan} · ${displayUnit}`;
 
   // 4. Data Pejabat Penilai / Atasan Langsung dari SIK sebagai Verifikator
   const [detectedPejabat, setDetectedPejabat] = useState<{
@@ -534,20 +574,29 @@ export default function Step2Pendamping({
         }
 
         // 2. Jika profil pegawai belum memiliki atasan_langsung terdaftar di SIK,
-        // Cari pejabat pimpinan dari unit kerja / sub unit kerja di SIK
+        // Cari pejabat struktural / pimpinan dari unit kerja / sub unit kerja di SIK
         let items: SIKPegawai[] = [];
-        if (matchedUnitKerja?.id) {
+        if (effectiveUnitNama) {
+          const res = await searchSikPegawai(
+            "",
+            100,
+            0,
+            effectiveUnitNama,
+            "",
+            "",
+            "",
+            { structuralOnly: true },
+          );
+          items = res.items || [];
+        }
+        if (items.length === 0 && matchedUnitKerja?.id) {
           const res = await fetchPegawaiByUnitKerja(
             matchedUnitKerja.id,
             "",
             100,
             0,
           );
-          items = res.items || [];
-        }
-        if (items.length === 0 && effectiveUnitNama) {
-          const res = await searchSikPegawai("", 100, 0, effectiveUnitNama);
-          items = res.items || [];
+          items = (res.items || []).filter((p) => isEligibleVerifikator(p));
         }
 
         if (!isMounted) return;
@@ -765,6 +814,13 @@ export default function Step2Pendamping({
 
   // Handler dispatcher untuk modal pemilihan pegawai
   const handleSelectPegawaiModal = (pegawai: SIKPegawai) => {
+    if (
+      selectedCoachNip &&
+      pegawai.nip &&
+      pegawai.nip.trim() === selectedCoachNip.trim()
+    ) {
+      return;
+    }
     if (tipeSesi === "1-on-group") {
       handleTogglePegawaiGroup(pegawai);
     } else {
@@ -772,15 +828,8 @@ export default function Step2Pendamping({
     }
   };
 
-  return (
-    <motion.div
-      key="step-2"
-      initial={{ opacity: 0, x: -16 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 16 }}
-      transition={{ duration: 0.28, ease: "easeOut" }}
-      className="flex flex-col gap-4"
-    >
+  const content = (
+    <>
       {/* 1. DATA PESERTA SESI (1-on-1 atau 1-on-Group) */}
       {tipeSesi === "1-on-group" ? (
         /* ==================== 1-ON-GROUP: BANYAK PESERTA ==================== */
@@ -825,28 +874,32 @@ export default function Step2Pendamping({
                 </svg>
                 <span>{localGroupPesertaList.length} Peserta Terdaftar</span>
               </span>
-              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowAssignModal(true)}
-                  className="px-3.5 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <svg
-                    className="size-3.5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
+              {canAssignOthers ? (
+                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowAssignModal(true)}
+                    className="px-3.5 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
-                  <span>Tambah Peserta</span>
-                </button>
-              </div>
+                    <svg
+                      className="size-3.5"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 4v16m8-8H4"
+                      />
+                    </svg>
+                    <span>Tambah Peserta</span>
+                  </button>
+                </div>
+              ) : (
+                ""
+              )}
             </div>
           </div>
 
@@ -878,21 +931,9 @@ export default function Step2Pendamping({
                               peserta.full_name ||
                               peserta.name}
                           </h4>
-                          {isSelf && (
-                            <span className="bg-white border border-[#e2e6eb] rounded-[4px] px-[6px] py-[1.5px] text-[#0a2540] text-[10px] font-semibold shrink-0">
-                              Akun Login
-                            </span>
-                          )}
                         </div>
                         <p className="text-[11px] text-[#64748b] font-mono mt-0.5">
                           NIP: {peserta.nip || "-"}
-                        </p>
-                        <p className="text-[11.5px] text-[#334155] font-medium truncate mt-0.5">
-                          {peserta.jabatan || "Pegawai ASN"}
-                        </p>
-                        <p className="text-[10.5px] text-[#94a3b8] truncate mt-0.5">
-                          {peserta.pangkat_golongan || "-"} ·{" "}
-                          {peserta.status_kepegawaian || "PNS"}
                         </p>
                       </div>
                     </div>
@@ -910,9 +951,7 @@ export default function Step2Pendamping({
                           ✕ Hapus
                         </button>
                       ) : (
-                        <span className="text-[10px] text-[#94a3b8] font-medium italic px-1">
-                          Utama
-                        </span>
+                        ""
                       )}
                     </div>
                   </div>
@@ -950,13 +989,44 @@ export default function Step2Pendamping({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
-                {isAssigned ? (
-                  <>
+              {canAssignOthers ? (
+                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                  {isAssigned ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignModal(true)}
+                        className="px-3 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                      >
+                        <svg
+                          className="size-3.5"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                          />
+                        </svg>
+                        <span>Ganti Pegawai</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResetToSelf}
+                        className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-slate-50 border border-[#e2e6eb] text-[#334155] text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                        title="Kembalikan penugasan ke akun saya sendiri"
+                      >
+                        Kembali ke Saya
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => setShowAssignModal(true)}
-                      className="px-3 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                      className="px-3.5 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
                     >
                       <svg
                         className="size-3.5"
@@ -968,48 +1038,23 @@ export default function Step2Pendamping({
                         <path
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                          d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
                         />
                       </svg>
-                      <span>Ganti Pegawai</span>
+                      <span>Tugaskan Pegawai Lain</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleResetToSelf}
-                      className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-slate-50 border border-[#e2e6eb] text-[#334155] text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
-                      title="Kembalikan penugasan ke akun saya sendiri"
-                    >
-                      Kembali ke Saya
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowAssignModal(true)}
-                    className="px-3.5 py-1.5 rounded-[6px] bg-[#0a2540] hover:bg-[#13396b] text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
-                  >
-                    <svg
-                      className="size-3.5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                      />
-                    </svg>
-                    <span>Tugaskan Pegawai Lain</span>
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              ) : (
+                <span className="text-[11px] font-medium text-[#64748b] bg-slate-50 border border-slate-200 rounded-[6px] px-2.5 py-1">
+                  Peserta: Diri Sendiri
+                </span>
+              )}
             </div>
           </div>
 
           {/* BODY DATA DIRI */}
-          <div className="p-[22px] flex flex-col gap-4">
+          <div className="p-[22px] grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Nama */}
             <div className="flex flex-col gap-1.5">
               <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
@@ -1019,54 +1064,17 @@ export default function Step2Pendamping({
                 <span className="text-[13.5px] text-[#334155] font-semibold leading-[20.25px]">
                   {displayName}
                 </span>
-                <span className="bg-white border border-[#e2e6eb] rounded-[4px] px-[7px] py-[2px] text-[#64748b] text-[10.5px] font-semibold leading-[15.75px] shrink-0">
-                  {isAssigned ? "Pegawai Ditugaskan" : "dari SIK"}
-                </span>
               </div>
             </div>
 
-            {/* NIP & Status */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
-                  NIP
-                </label>
-                <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] px-[12px] py-[9px] flex items-center justify-between gap-2.5">
-                  <span className="text-[13.5px] text-[#334155] font-normal leading-[20.25px] font-mono">
-                    {displayNip}
-                  </span>
-                  <span className="bg-white border border-[#e2e6eb] rounded-[4px] px-[7px] py-[2px] text-[#64748b] text-[10.5px] font-semibold leading-[15.75px] shrink-0">
-                    dari SIK
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
-                  Pangkat &amp; Golongan Ruang
-                </label>
-                <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] px-[12px] py-[9px] flex items-center justify-between gap-2.5">
-                  <span className="text-[13.5px] text-[#334155] font-normal leading-[20.25px]">
-                    {displayPangkatGolongan} · {displayStatus}
-                  </span>
-                  <span className="bg-white border border-[#e2e6eb] rounded-[4px] px-[7px] py-[2px] text-[#64748b] text-[10.5px] font-semibold leading-[15.75px] shrink-0">
-                    dari SIK
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Jabatan & Unit Kerja */}
+            {/* NIP */}
             <div className="flex flex-col gap-1.5">
               <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
-                Jabatan &amp; Unit Kerja
+                NIP
               </label>
               <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] px-[12px] py-[9px] flex items-center justify-between gap-2.5">
-                <span className="text-[13.5px] text-[#334155] font-normal leading-[20.25px]">
-                  {displayJabatanUnit}
-                </span>
-                <span className="bg-white border border-[#e2e6eb] rounded-[4px] px-[7px] py-[2px] text-[#64748b] text-[10.5px] font-semibold leading-[15.75px] shrink-0">
-                  dari SIK
+                <span className="text-[13.5px] text-[#334155] font-normal leading-[20.25px] font-mono">
+                  {displayNip}
                 </span>
               </div>
             </div>
@@ -1097,16 +1105,19 @@ export default function Step2Pendamping({
               Pendamping
             </h2>
           </div>
-          <span className="text-[#64748b] text-[12px] leading-[18px]">
-            Wajib
-          </span>
         </div>
 
         <div className="p-[22px] flex flex-col gap-4">
-          {/* Coach Selection */}
+          {/* Coach / Mentor / Consultant Selection */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[12.5px] font-semibold text-[#334155] flex items-center gap-1 leading-[18.75px]">
-              <span>Coach / Mentor</span>
+              <span>
+                {jenisKegiatan === "mentoring"
+                  ? "Mentor"
+                  : jenisKegiatan === "counseling"
+                    ? "Consultant"
+                    : "Coach"}
+              </span>
               <span className="text-[#b42318]">*</span>
             </label>
 
@@ -1120,8 +1131,8 @@ export default function Step2Pendamping({
                     <span className="font-semibold text-[13.5px] text-[#0f172a] truncate">
                       {selectedCoach}
                     </span>
-                    <span className="text-[11.5px] text-[#64748b] truncate">
-                      Praktisi Terakreditasi BPSDM Perhubungan
+                    <span className="text-[11.5px] text-[#64748b] font-mono truncate">
+                      NIP: {selectedCoachNip || "-"}
                     </span>
                   </div>
                 </div>
@@ -1135,7 +1146,7 @@ export default function Step2Pendamping({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onSelectCoach("", "")}
+                    onClick={() => onSelectCoach("", "", "")}
                     className="p-1 text-slate-400 hover:text-slate-600 rounded transition-colors cursor-pointer"
                     title="Hapus pilihan"
                   >
@@ -1162,12 +1173,23 @@ export default function Step2Pendamping({
                     d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
                   />
                 </svg>
-                <span className="leading-[19.5px]">Cari Coach atau Mentor</span>
+                <span className="leading-[19.5px]">
+                  {jenisKegiatan === "mentoring"
+                    ? "Cari Mentor Tersedia"
+                    : jenisKegiatan === "counseling"
+                      ? "Cari Consultant Tersedia"
+                      : "Cari Coach Tersedia"}
+                </span>
               </button>
             )}
             <span className="text-[#94a3b8] text-[11.5px] leading-[17.25px]">
-              Pilih Coach atau Mentor terakreditasi BPSDM Kemenhub untuk
-              mendampingi sesi Anda.
+              Hanya menampilkan{" "}
+              {jenisKegiatan === "mentoring"
+                ? "Mentor"
+                : jenisKegiatan === "counseling"
+                  ? "Consultant"
+                  : "Coach"}{" "}
+              yang telah ditetapkan dan berstatus <strong>Tersedia</strong>.
             </span>
           </div>
 
@@ -1175,61 +1197,25 @@ export default function Step2Pendamping({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between flex-wrap gap-1">
               <label className="text-[12.5px] font-semibold text-[#334155] flex items-center gap-1.5 leading-[18.75px]">
-                <span>
-                  Pejabat Penilai / Atasan Langsung sebagai Verifikator
-                </span>
+                <span>Verifikator</span>
                 <span className="text-[#b42318]">*</span>
               </label>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {effectiveUnitNama && (
-                  <span className="text-[11px] font-semibold text-[#475569] bg-[#f1f5f9] px-2 py-0.5 rounded-[4px] border border-[#e2e6eb]">
-                    Unit: {effectiveUnitNama}
-                  </span>
-                )}
-                <span
-                  className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-[4px] border ${
-                    resolvedSource === "sik_official"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                      : resolvedSource === "manual"
-                        ? "bg-[#f1f5f9] text-[#0a2540] border-[#cbd5e1]"
-                        : "bg-[#f0f9ff] text-[#0369a1] border-[#bae6fd]"
-                  }`}
-                >
-                  {resolvedSource === "sik_official"
-                    ? "✓ Pejabat Penilai SIK"
-                    : resolvedSource === "manual"
-                      ? "✓ Pejabat Dipilih"
-                      : "✓ Pimpinan Unit SIK"}
-                </span>
-              </div>
             </div>
 
-            <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="size-9 rounded-[6px] bg-slate-100 text-[#0a2540] flex items-center justify-center shrink-0 border border-[#e2e6eb] mt-0.5">
-                  <svg
-                    className="size-[17px] text-[#0a2540]"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                    />
-                  </svg>
+            <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="size-8 rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                  {resolvedAtasanNama.charAt(0)}
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="font-bold text-[#0f172a] text-[13.5px] leading-[20.25px] truncate">
+                  <span className="font-semibold text-[#0f172a] text-[13.5px] leading-[19px] truncate">
                     {resolvedAtasanNama}
                   </span>
-                  <span className="text-[#475569] text-[12px] font-medium leading-[17px] truncate mt-0.5">
+                  <span className="text-[#475569] text-[11.5px] font-medium leading-[16.5px] truncate mt-0.5">
                     {resolvedAtasanJabatan}
                   </span>
                   {resolvedAtasanNip && (
-                    <span className="text-[11px] text-[#64748b] font-mono mt-0.5">
+                    <span className="text-[11px] text-[#64748b] font-mono leading-[16px] mt-0.5 truncate">
                       NIP: {resolvedAtasanNip}
                     </span>
                   )}
@@ -1274,7 +1260,7 @@ export default function Step2Pendamping({
                       d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                     />
                   </svg>
-                  <span>Ubah / Cari Pejabat SIK</span>
+                  <span>Ubah</span>
                 </button>
               </div>
             </div>
@@ -1288,12 +1274,13 @@ export default function Step2Pendamping({
         </div>
       </div>
 
-      {/* 3. ASSIGN PEGAWAI MODAL (Role Admin atau Penambahan Peserta Kelompok) */}
+      {/* 3. ASSIGN PEGAWAI MODAL (Hanya Pejabat Struktural, Admin, atau Coach / Mentor / Consultant) */}
       <AssignPegawaiModal
-        isOpen={showAssignModal}
+        isOpen={canAssignOthers && showAssignModal}
         onClose={() => setShowAssignModal(false)}
         onSelectPegawai={handleSelectPegawaiModal}
         currentNip={activeUser.nip}
+        excludedNip={selectedCoachNip}
         selectedNips={
           tipeSesi === "1-on-group"
             ? localGroupPesertaList.map((p) => p.nip || "")
@@ -1322,6 +1309,23 @@ export default function Step2Pendamping({
         unitKerjaKode={unitKerjaKode}
         unitKerjaId={unitKerjaId}
       />
+    </>
+  );
+
+  if (embedded) {
+    return <div className="flex flex-col gap-4">{content}</div>;
+  }
+
+  return (
+    <motion.div
+      key="step-2"
+      initial={{ opacity: 0, x: -16 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 16 }}
+      transition={{ duration: 0.28, ease: "easeOut" }}
+      className="flex flex-col gap-4"
+    >
+      {content}
     </motion.div>
   );
 }

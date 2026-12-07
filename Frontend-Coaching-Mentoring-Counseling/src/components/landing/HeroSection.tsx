@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { ASSETS } from "@/lib/assets";
 
 export default function HeroSection() {
@@ -80,7 +81,7 @@ export default function HeroSection() {
             </div>
 
             {/* Buttons CTA */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 2xl:gap-4 pt-1 sm:pt-2 w-full">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 2xl:gap-4 pt-1 sm:pt-2 w-full hidden">
               {/* Masuk dengan SIK */}
               <Link
                 href="/login"
@@ -111,25 +112,42 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* Floating White Glass Card at Bottom (Figma 748:3502) */}
-          <div className="relative lg:absolute z-20 mt-6 lg:mt-0 lg:-bottom-[28px] lg:right-4 xl:right-[32px] w-full sm:w-[420px] md:w-[460px] lg:w-[500px] xl:w-[532px] 2xl:w-[600px] backdrop-blur-[6px] bg-white/95 border border-white/60 border-solid rounded-xl p-3.5 sm:p-4 2xl:p-5 shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] flex items-center gap-3 sm:gap-3.5 2xl:gap-4">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 2xl:w-12 2xl:h-12 rounded-lg bg-[#eff6ff] flex items-center justify-center shrink-0">
-              <img
-                src={ASSETS.sparkleBlue}
-                alt=""
-                className="w-5 h-5 sm:w-6 sm:h-6 2xl:w-7 2xl:h-7 shrink-0"
-                aria-hidden="true"
-              />
+          {/* Floating Interactive Glass Card Button at Bottom (Figma 748:3502) */}
+          <Link
+            href="#cara-kerja"
+            role="button"
+            className="group relative lg:absolute z-20 mt-6 lg:mt-0 lg:-bottom-[28px] lg:right-4 xl:right-[32px] w-full sm:w-[420px] md:w-[460px] lg:w-[500px] xl:w-[532px] 2xl:w-[600px] backdrop-blur-[6px] bg-white/95 hover:bg-white border border-white/60 hover:border-blue-200/90 border-solid rounded-xl p-3.5 sm:p-4 2xl:p-5 shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:shadow-[0px_24px_34px_-6px_rgba(37,99,235,0.18),0px_10px_14px_-6px_rgba(15,23,42,0.1)] flex items-center justify-between gap-3 sm:gap-3.5 2xl:gap-4 text-left overflow-hidden cursor-pointer transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-[1.01] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            {/* Subtle shimmer sheen on hover */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-blue-50/70 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
+            />
+
+            <div className="relative z-10 flex items-center gap-3 sm:gap-3.5 2xl:gap-4 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 2xl:w-12 2xl:h-12 rounded-lg bg-[#eff6ff] group-hover:bg-blue-100 flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:rotate-6">
+                <img
+                  src={ASSETS.sparkleBlue}
+                  alt=""
+                  className="w-5 h-5 sm:w-6 sm:h-6 2xl:w-7 2xl:h-7 shrink-0 transition-transform duration-300 group-hover:scale-105"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <h4 className="text-xs sm:text-[13px] lg:text-sm 2xl:text-base font-bold text-[#0f172a] group-hover:text-blue-700 leading-tight transition-colors duration-300">
+                  Pengembangan hari ini
+                </h4>
+                <p className="text-[10.5px] sm:text-xs lg:text-[13px] 2xl:text-sm text-[#64748b] leading-normal">
+                  untuk pelayanan yang lebih baik di masa depan.
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col">
-              <h4 className="text-xs sm:text-[13px] lg:text-sm 2xl:text-base font-bold text-[#0f172a] leading-tight">
-                Pengembangan hari ini
-              </h4>
-              <p className="text-[10.5px] sm:text-xs lg:text-[13px] 2xl:text-sm text-[#64748b] leading-normal">
-                untuk pelayanan yang lebih baik di masa depan.
-              </p>
-            </div>
-          </div>
+
+            <ArrowRight
+              aria-hidden="true"
+              className="relative z-10 w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-blue-600 transition-all duration-300 group-hover:translate-x-1 shrink-0"
+            />
+          </Link>
         </div>
 
         {/* Bottom Section: Gap + Trust Features Bar pinned cleanly to bottom of viewport */}

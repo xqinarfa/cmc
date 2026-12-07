@@ -2,40 +2,41 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
+import { Plus, Check } from "lucide-react";
 import { JpProgressSummary, calculateJpSummary } from "@/lib/jpCalculations";
-import { fetchSessions, ApiSession } from "@/lib/api";
+import { fetchSessions } from "@/lib/api";
 
 interface DashboardExecutiveJpCardProps {
-  showJpBreakdown: boolean;
-  onToggleJpBreakdown: () => void;
+  showJpBreakdown?: boolean;
+  onToggleJpBreakdown?: () => void;
   sessions?: any[];
   jpSummary?: JpProgressSummary;
 }
 
 export function DashboardExecutiveJpCard({
-  showJpBreakdown,
-  onToggleJpBreakdown,
   sessions: initialSessions,
   jpSummary: initialSummary,
 }: DashboardExecutiveJpCardProps) {
-  const [loadedSessions, setLoadedSessions] = useState<any[]>(initialSessions || []);
+  const [loadedSessions, setLoadedSessions] = useState<any[]>(
+    initialSessions || [],
+  );
 
   useEffect(() => {
-    if (initialSessions && initialSessions.length > 0) {
+    if (initialSessions !== undefined) {
       setLoadedSessions(initialSessions);
       return;
     }
 
-    // Auto-fetch real sessions if not provided
+    // Auto-fetch user-scoped sessions only when not provided by parent
     let isMounted = true;
     async function loadData() {
       try {
-        const data = await fetchSessions();
+        const data = await fetchSessions({ scope: "mine" });
         if (isMounted && data && Array.isArray(data)) {
           setLoadedSessions(data);
         }
-      } catch (err) {
+      } catch {
         // Silently handle if unauthenticated or error; state remains clean
       }
     }
@@ -48,267 +49,203 @@ export function DashboardExecutiveJpCard({
 
   const summary = initialSummary || calculateJpSummary(loadedSessions);
 
+  // Each bar shows its own JP contribution against the annual target (independent bars)
+  const jpCategories = [
+    {
+      id: "coaching",
+      label: "Coaching",
+      jp: summary.coachingJp,
+      percent: Math.min(
+        100,
+        Math.round((summary.coachingJp / (summary.targetJp || 20)) * 100),
+      ),
+      dotColor: "bg-[#0a2540]",
+      barColor: "bg-[#0a2540]",
+    },
+    {
+      id: "mentoring",
+      label: "Mentoring",
+      jp: summary.mentoringJp,
+      percent: Math.min(
+        100,
+        Math.round((summary.mentoringJp / (summary.targetJp || 20)) * 100),
+      ),
+      dotColor: "bg-[#10b981]",
+      barColor: "bg-[#10b981]",
+    },
+    {
+      id: "counseling",
+      label: "Counseling",
+      jp: summary.counselingJp,
+      percent: Math.min(
+        100,
+        Math.round((summary.counselingJp / (summary.targetJp || 20)) * 100),
+      ),
+      dotColor: "bg-[#6366f1]",
+      barColor: "bg-[#6366f1]",
+    },
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: "easeOut" }}
-      className="bg-white border border-[#e2e6eb] rounded-[14px] p-5.5 shadow-[0px_12px_24px_rgba(0,0,0,0.06)] flex flex-col md:flex-row items-center gap-6 w-full relative transition-all"
+      className="bg-gray-100 border border-[#e2e6eb] rounded-[14px] p-5.5 shadow-[0px_12px_24px_rgba(0,0,0,0.09)] flex flex-col md:flex-row items-stretch md:items-center gap-6 w-full relative overflow-hidden transition-all"
     >
+      {/* Background Pattern Image (halus di atas kartu putih) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 opacity-[0.06] invert rounded-[14px] overflow-hidden pointer-events-none"
+        style={{
+          backgroundImage: 'url("/hero-background.svg")',
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }}
+      />
+
       {/* Left Progress Section */}
-      <div className="flex-1 w-full min-w-0 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between">
+      <div className="relative z-10 flex-1 w-full min-w-0 flex flex-col gap-3.5">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[11.5px] font-bold tracking-[0.6px] uppercase text-[#64748b]">
               Capaian Jam Pelajaran (JP) 2026
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10.5px]">
+            {/* <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10.5px]">
               Target SKP
-            </span>
+            </span> */}
           </div>
-          <button
-            type="button"
-            onClick={onToggleJpBreakdown}
-            className="text-[12px] text-[#1e5fa8] hover:text-[#0a2540] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
-            title="Lihat rincian kontribusi JP"
-          >
-            <span>{showJpBreakdown ? "Sembunyikan Rincian" : "Lihat Rincian JP"}</span>
-            <svg
-              className={`size-3 transition-transform ${showJpBreakdown ? "rotate-180" : ""}`}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2.5"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
         </div>
 
         {/* Real Numbers: Capaian / Target JP with Percentage Badge */}
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-baseline flex-wrap gap-2">
           <span className="text-[34px] font-extrabold text-[#0f172a] leading-none tracking-[-1px]">
             {summary.totalJp}
           </span>
           <span className="text-[22px] text-[#94a3b8] font-light">/</span>
-          <span className="text-[20px] font-semibold text-[#64748b]">{summary.targetJp}</span>
-          <span className="text-[13.5px] font-semibold text-[#64748b] ml-0.5">JP</span>
-          <span
+          <span className="text-[20px] font-semibold text-[#64748b]">
+            {summary.targetJp}
+          </span>
+          <span className="text-[13.5px] font-semibold text-[#64748b] ml-0.5">
+            JP
+          </span>
+          {/* <span
             className={`ml-2 px-2.5 py-0.5 rounded-full font-bold text-[11.5px] border inline-flex items-center gap-1 ${
               summary.percentage >= 100
                 ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                 : summary.percentage > 0
-                ? "bg-blue-50 text-blue-800 border-blue-200/80"
-                : "bg-slate-50 text-slate-600 border-slate-200"
+                  ? "bg-blue-50 text-blue-800 border-blue-200/80"
+                  : "bg-slate-50 text-slate-600 border-slate-200"
             }`}
           >
             {summary.percentage > 0 ? (
-              <svg className="size-3 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
+              <Check className="size-3 text-emerald-600 shrink-0 stroke-[3]" />
             ) : null}
             <span>{summary.percentage}% Tercapai</span>
-          </span>
+          </span> */}
         </div>
 
-        {/* Dynamic Segments Progress Bar */}
-        <div
-          className="h-2.5 w-full bg-[#eef1f5] rounded-full overflow-hidden flex cursor-pointer group"
-          onClick={onToggleJpBreakdown}
-          title="Klik untuk melihat rincian Coaching dan Mentoring"
-        >
-          {summary.coachingWidth > 0 && (
-            <motion.div
-              className="h-full bg-[#0a2540] group-hover:brightness-110"
-              initial={{ width: 0 }}
-              animate={{ width: `${summary.coachingWidth}%` }}
-              transition={{ duration: 0.9, delay: 0.15, ease: "easeOut" }}
-              title={`Coaching: ${summary.coachingJp} JP`}
-            />
-          )}
-          {summary.mentoringWidth > 0 && (
-            <motion.div
-              className="h-full bg-[#10b981] group-hover:brightness-110"
-              initial={{ width: 0 }}
-              animate={{ width: `${summary.mentoringWidth}%` }}
-              transition={{ duration: 0.9, delay: 0.35, ease: "easeOut" }}
-              title={`Mentoring: ${summary.mentoringJp} JP`}
-            />
-          )}
-          {summary.counselingWidth > 0 && (
-            <motion.div
-              className="h-full bg-[#6366f1] group-hover:brightness-110"
-              initial={{ width: 0 }}
-              animate={{ width: `${summary.counselingWidth}%` }}
-              transition={{ duration: 0.9, delay: 0.45, ease: "easeOut" }}
-              title={`Konseling: ${summary.counselingJp} JP`}
-            />
-          )}
-        </div>
+        {/* 3 Separate JP Progress Bars: Coaching, Mentoring, Counseling */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
+          {jpCategories.map((cat, idx) => (
+            <div
+              key={cat.id}
+              className="flex flex-col gap-1.5 bg-slate-50/80 backdrop-blur-[1px] border border-slate-200/80 rounded-xl px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold text-slate-700 truncate">
+                    {cat.label}
+                  </span>
+                </div>
+                <span className="font-bold text-slate-900 tabular-nums shrink-0">
+                  {cat.jp} JP
+                </span>
+              </div>
 
-        {/* Interactive Breakdown Accordion */}
-        <AnimatePresence>
-          {showJpBreakdown ? (
-            <motion.div
-              key="breakdown-open"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: "easeInOut" }}
-              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11.5px] overflow-hidden"
-            >
-              <div className="flex items-center gap-2.5 bg-white p-2 rounded-md border border-slate-200/80 shadow-2xs">
-                <span className="size-3 rounded-full bg-[#0a2540] shrink-0" />
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Coaching:</span>
-                  <strong className="text-slate-900 font-bold text-[13px]">{summary.coachingJp} JP</strong>
-                  <span className="text-slate-400 text-[10px] ml-1">(target {summary.coachingTarget} JP)</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white p-2 rounded-md border border-slate-200/80 shadow-2xs">
-                <span className="size-3 rounded-full bg-[#10b981] shrink-0" />
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Mentoring:</span>
-                  <strong className="text-slate-900 font-bold text-[13px]">{summary.mentoringJp} JP</strong>
-                  <span className="text-slate-400 text-[10px] ml-1">(target {summary.mentoringTarget} JP)</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 bg-emerald-50/60 p-2 rounded-md border border-emerald-200/80 shadow-2xs">
-                <span
-                  className={`size-3 rounded-full shrink-0 ${
-                    summary.sisaJp === 0 ? "bg-emerald-600" : "bg-emerald-500"
-                  }`}
-                />
-                <div>
-                  <span className="text-emerald-800 block text-[11px] font-medium">Sisa Target:</span>
-                  {summary.sisaJp > 0 ? (
-                    <>
-                      <strong className="text-emerald-900 font-bold text-[13px]">{summary.sisaJp} JP lagi</strong>
-                      <span className="text-emerald-700 text-[10px] ml-1">(menuju 100%)</span>
-                    </>
-                  ) : (
-                    <strong className="text-emerald-900 font-bold text-[13px]">Target Terpenuhi!</strong>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="breakdown-closed"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="flex items-center gap-1.5 text-[12.5px]"
-            >
-              <svg
-                className="size-3.5 text-[#067647] shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
+              <div
+                className="h-2 w-full bg-[#e6ebf1] rounded-full overflow-hidden"
+                role="progressbar"
+                aria-label={`Capaian JP ${cat.label}`}
+                aria-valuenow={cat.jp}
+                aria-valuemin={0}
+                aria-valuemax={summary.targetJp}
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              {summary.sisaJp > 0 ? (
-                <>
-                  <span className="font-semibold text-[#067647]">Butuh {summary.sisaJp} JP lagi</span>
-                  <span className="text-[#64748b]">untuk memenuhi target pengembangan kompetensi tahunan ({summary.targetJp} JP).</span>
-                </>
-              ) : (
-                <>
-                  <span className="font-semibold text-[#067647]">Target {summary.targetJp} JP Telah Terpenuhi!</span>
-                  <span className="text-[#64748b]">Seluruh target pengembangan kompetensi tahunan telah tercapai.</span>
-                </>
-              )}
-            </motion.div>
+                {cat.percent > 0 && (
+                  <motion.div
+                    className={`h-full rounded-full ${cat.barColor}`}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${cat.percent}%` }}
+                    transition={{
+                      duration: 0.8,
+                      delay: 0.1 + idx * 0.12,
+                      ease: "easeOut",
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Overall JP Target Status */}
+        {/* <div className="flex items-center gap-1.5 text-[12.5px]">
+          <Check className="size-3.5 text-[#067647] shrink-0 stroke-[2.5]" />
+          {summary.sisaJp > 0 ? (
+            <p className="text-[#64748b]">
+              <span className="font-semibold text-[#067647]">
+                Butuh {summary.sisaJp} JP lagi
+              </span>{" "}
+              untuk memenuhi target pengembangan kompetensi tahunan (
+              {summary.targetJp} JP).
+            </p>
+          ) : (
+            <p className="text-[#64748b]">
+              <span className="font-semibold text-[#067647]">
+                Target {summary.targetJp} JP Telah Terpenuhi!
+              </span>{" "}
+              Seluruh kebutuhan pengembangan kompetensi tahunan telah tercapai.
+            </p>
           )}
-        </AnimatePresence>
+        </div> */}
       </div>
 
       {/* Middle Vertical Divider */}
-      <div className="w-px bg-[#eef1f5] self-stretch hidden md:block" />
+      <div className="relative z-10 w-px bg-[#eef1f5] self-stretch hidden md:block" />
 
-      {/* Right Action Counters with Real Counts */}
-      <div className="w-full md:w-[290px] shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5">
-        {/* Link to Sesi Perlu Tindakan */}
-        <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} className="flex-1">
-          <Link
-            href="/sesi"
-            className="flex items-center gap-3 p-3 rounded-[11px] border border-[#e2e6eb] hover:border-slate-300 bg-white hover:bg-slate-50 transition-all text-left cursor-pointer group no-underline h-full"
-            title="Lihat sesi yang perlu tindakan di halaman Sesi"
-          >
-            <div className="size-9 rounded-[8px] bg-[#fef6e7] text-[#92400e] border border-amber-200/80 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
-              <svg
-                className="size-4.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[16px] font-bold text-[#0f172a] leading-none">
-                  {summary.countPerluTindakan}
-                </span>
-                <span className="text-[12px] font-bold text-[#92400e]">Perlu tindakan</span>
-              </div>
-              <span className="text-[11.5px] text-[#64748b] mt-0.5 truncate">
-                {summary.perluTindakanSubtitle}
-              </span>
-            </div>
-            <span className="text-[11.5px] text-[#92400e] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
-              Lihat →
-            </span>
-          </Link>
-        </motion.div>
+      {/* Right CTA Card: Ajukan Sesi Baru */}
+      <Link
+        href="/sesi/baru"
+        className="w-full md:w-[290px] shrink-0 relative z-10 bg-[#0B1C4F] hover:bg-[#12286b] p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-center items-center gap-3 transition-all duration-300 hover:shadow-lg hover:-translate-y-1 group min-h-[140px] overflow-hidden no-underline"
+      >
+        {/* Background Image */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-10 rounded-2xl overflow-hidden pointer-events-none"
+          style={{
+            backgroundImage: 'url("/hero-background.svg")',
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+          }}
+        />
 
-        {/* Link to Sesi Berlangsung */}
-        <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} className="flex-1">
-          <Link
-            href="/sesi"
-            className="flex items-center gap-3 p-3 rounded-[11px] border border-[#e2e6eb] hover:border-slate-300 bg-white hover:bg-slate-50 transition-all text-left cursor-pointer group no-underline h-full"
-            title="Lihat sesi aktif di halaman Sesi"
-          >
-            <div className="size-9 rounded-[8px] bg-[#ecfdf3] text-[#067647] border border-emerald-200/80 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
-              <svg
-                className="size-4.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13 10V3L4 14h7v7l9-11h-7z"
-                />
-              </svg>
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[16px] font-bold text-[#0f172a] leading-none">
-                  {summary.countBerlangsung}
-                </span>
-                <span className="text-[12px] font-bold text-[#067647]">Sedang berlangsung</span>
-              </div>
-              <span className="text-[11.5px] text-[#64748b] mt-0.5 truncate">
-                {summary.berlangsungSubtitle}
-              </span>
-            </div>
-            <span className="text-[11.5px] text-[#067647] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
-              Lihat →
-            </span>
-          </Link>
-        </motion.div>
-      </div>
+        {/* Content */}
+        <div className="relative z-10 flex flex-col items-center gap-3">
+          <div className="w-12 h-12 flex items-center justify-center bg-white rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm">
+            <Plus className="w-5 h-5 text-[#0e1937] group-hover:rotate-90 transition-transform duration-300" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-lg font-bold text-white leading-snug">
+              Ajukan Sesi Baru
+            </h2>
+            <p className="text-slate-300 text-xs sm:text-sm mt-0.5">
+              Mulai Coaching, Mentoring &amp; Counseling
+            </p>
+          </div>
+        </div>
+      </Link>
     </motion.div>
   );
 }

@@ -140,10 +140,16 @@ func main() {
 
 	// 11. Module: SIK (Sistem Informasi Kepegawaian)
 	sikRepository := sikrepo.NewSIKRepository(db)
+	if sikIdxErr := sikRepository.EnsureIndexes(context.Background()); sikIdxErr != nil {
+		appLogger.Warn("Failed to ensure sik_pegawai indexes", "error", sikIdxErr)
+	}
 	sikUsecaseInstance := sikusecase.NewSIKUsecase(sikRepository, cfg.SIK, unitKerjaRepository)
 
 	// 11. Module: User
 	userRepository := userrepo.NewUserRepository(db)
+	if schemaErr := userRepository.EnsurePractitionerSchema(context.Background()); schemaErr != nil {
+		appLogger.Warn("Failed to ensure practitioner schema", "error", schemaErr)
+	}
 	userUsecaseInstance := userusecase.NewUserUsecase(userRepository, sikRepository)
 	userHandler := userdelivery.NewUserHandler(userUsecaseInstance, sikUsecaseInstance)
 	sikHandler := sikdelivery.NewSIKHandler(sikUsecaseInstance, userRepository, passwordHasher)
@@ -162,8 +168,32 @@ func main() {
 
 	// 13. Module: Session
 	sessionRepository := sessionrepo.NewSessionRepository(db)
+	if modSchemaErr := sessionRepository.EnsureModeratorSchema(context.Background()); modSchemaErr != nil {
+		appLogger.Warn("Failed to ensure session moderator schema", "error", modSchemaErr)
+	}
+	if pvSchemaErr := sessionRepository.EnsurePractitionerVerificationSchema(context.Background()); pvSchemaErr != nil {
+		appLogger.Warn("Failed to ensure practitioner verification schema", "error", pvSchemaErr)
+	}
+	if hcSchemaErr := sessionRepository.EnsureHasilCoachingSchema(context.Background()); hcSchemaErr != nil {
+		appLogger.Warn("Failed to ensure hasil coaching schema", "error", hcSchemaErr)
+	}
+	if actSchemaErr := sessionRepository.EnsureActivityLogSchema(context.Background()); actSchemaErr != nil {
+		appLogger.Warn("Failed to ensure session activity log schema", "error", actSchemaErr)
+	}
+	if chatSchemaErr := sessionRepository.EnsureChatSchema(context.Background()); chatSchemaErr != nil {
+		appLogger.Warn("Failed to ensure session chat schema", "error", chatSchemaErr)
+	}
+	if certSchemaErr := sessionRepository.EnsureCertificateSchema(context.Background()); certSchemaErr != nil {
+		appLogger.Warn("Failed to ensure session certificate schema", "error", certSchemaErr)
+	}
+	if notifSchemaErr := sessionRepository.EnsureNotificationSchema(context.Background()); notifSchemaErr != nil {
+		appLogger.Warn("Failed to ensure user notifications schema", "error", notifSchemaErr)
+	}
 	sessionUsecaseInstance := sessionusecase.NewSessionUsecase(sessionRepository, userRepository, natsClient)
 	sessionHandler := sessiondelivery.NewSessionHandler(sessionUsecaseInstance, customValidator)
+	sessionHandler.WireNotifications()
+	sessionHandler.SetChatNATS(natsClient)
+	sessionHandler.SetNotificationNATS(natsClient)
 
 	// 14. Module: Health
 	healthHandler := healthdelivery.NewHealthHandler(db, redisClient, natsClient, minioClient)

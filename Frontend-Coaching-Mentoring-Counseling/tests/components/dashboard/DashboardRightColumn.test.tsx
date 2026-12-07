@@ -136,7 +136,10 @@ describe("DashboardRightColumn Component", () => {
     }
   });
 
-  it("displays dynamic action required card for active or pending session", () => {
+  it("renders pagination controls and calls onPageChange & onPageSizeChange", () => {
+    const onPageChange = vi.fn();
+    const onPageSizeChange = vi.fn();
+
     render(
       <DashboardRightColumn
         sessions={dummySessions}
@@ -147,16 +150,33 @@ describe("DashboardRightColumn Component", () => {
         onOpenTokenModal={vi.fn()}
         onOpenActionModal={vi.fn()}
         onOpenCoachFinderModal={vi.fn()}
+        serverPaginated={true}
+        currentPage={1}
+        totalPages={3}
+        totalSessions={12}
+        pageSize={5}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
       />
     );
 
-    expect(screen.getByText("Tindakan Diperlukan")).toBeInTheDocument();
-    // Pending session takes priority in pending confirmation
-    expect(screen.getAllByText("Menunggu Konfirmasi").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Lihat Detail Sesi")).toBeInTheDocument();
+    expect(screen.getByText("12 sesi terdaftar dalam siklus berjalan")).toBeInTheDocument();
+
+    // Click page 2 button
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    // Click next page button
+    fireEvent.click(screen.getByLabelText("Halaman berikutnya"));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    // Change limit select to 10
+    const limitSelect = screen.getByLabelText("Tampilkan:");
+    fireEvent.change(limitSelect, { target: { value: "10" } });
+    expect(onPageSizeChange).toHaveBeenCalledWith(10);
   });
 
-  it("displays 'Semua Sesi Terverifikasi' when no sessions require action", () => {
+  it("renders completed session status badge and JP progress", () => {
     const completedSessions = [
       {
         id: "ses-201",
@@ -184,8 +204,9 @@ describe("DashboardRightColumn Component", () => {
       />
     );
 
-    expect(screen.getByText("Semua Sesi Terverifikasi")).toBeInTheDocument();
-    expect(screen.getByText("Tidak Ada Tindakan Tertunda")).toBeInTheDocument();
+    expect(screen.getByText("Pelatihan Selesai")).toBeInTheDocument();
+    expect(screen.getByText("Selesai")).toBeInTheDocument();
+    expect(screen.getByText("6 / 6 JP")).toBeInTheDocument();
   });
 
   it("displays empty state when sessions array is empty", () => {

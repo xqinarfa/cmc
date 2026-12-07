@@ -30,6 +30,9 @@ describe("SesiCard Component", () => {
     mentorOrCoachLabel: "Coach:",
     mentorOrCoachName: "Rudi Santoso, M.M.",
     mentorInitials: "RS",
+    pesertaName: "Budi Santoso",
+    pesertaNip: "199001012015031001",
+    practitionerNip: "197805122005011002",
     timeLabel: "Berikutnya:",
     timeValue: "16 Jan 2025",
     currentJp: 3,
@@ -65,12 +68,13 @@ describe("SesiCard Component", () => {
     expect(handleResend).toHaveBeenCalledWith("sesi-1", "Pengembangan Karier dan Talenta ASN");
   });
 
-  it("should render ongoing active session with progress bar and continue link", () => {
+  it("should render ongoing active session with practitioner NIP and continue link", () => {
     render(<SesiCard session={mockActiveSession} index={1} />);
 
     expect(screen.getByText("Penguatan Kepemimpinan Pelayanan Publik")).toBeInTheDocument();
-    expect(screen.getByText("3 / 6 JP")).toBeInTheDocument();
-    expect(screen.getByText("1 dari 3 pertemuan terverifikasi")).toBeInTheDocument();
+    expect(screen.getByText("Coach:")).toBeInTheDocument();
+    expect(screen.getByText("Rudi Santoso, M.M.")).toBeInTheDocument();
+    expect(screen.getByText("NIP: 197805122005011002")).toBeInTheDocument();
 
     const lanjutLink = screen.getByRole("link", { name: /lanjutkan/i });
     expect(lanjutLink).toHaveAttribute("href", "/sesi/detail/sesi-3");

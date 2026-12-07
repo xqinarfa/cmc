@@ -102,7 +102,7 @@ describe("AddMeetingModal Component", () => {
     );
 
     expect(
-      screen.getByText(/Sesi ini masih menunggu verifikasi dari Atasan Langsung/i)
+      screen.getByText(/Sesi sudah ditandai selesai dan sedang menunggu persetujuan Verifikator/i)
     ).toBeInTheDocument();
 
     const submitBtn = screen.getByRole("button", {

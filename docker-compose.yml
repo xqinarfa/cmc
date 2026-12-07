@@ -61,6 +61,8 @@ services:
       - MINIO_SECRET_KEY=minioadmin
       - MINIO_BUCKET_NAME=cmc-assets
       - JWT_SECRET_KEY=kalanara-cmc-secret-key-production-min32char
+    volumes:
+      - cmc_uploads:/app/uploads
     networks:
       - cmc-network
 
@@ -87,6 +89,8 @@ services:
 volumes:
   cmc_pgdata:
     name: cmc_pgdata
+  cmc_uploads:
+    name: cmc_uploads
 
 networks:
   cmc-network:

@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { isSuperAdminOrAdmin, isSuperAdmin } from "@/lib/authGuard";
+import {
+  isSuperAdminOrAdmin,
+  isSuperAdmin,
+  canAssignOtherParticipants,
+} from "@/lib/authGuard";
 
 describe("isSuperAdminOrAdmin RBAC Authorization Helper", () => {
   it("returns true for superadmin and variants", () => {
@@ -55,5 +59,63 @@ describe("isSuperAdmin RBAC Authorization Helper", () => {
     expect(isSuperAdmin("")).toBe(false);
     expect(isSuperAdmin(null)).toBe(false);
     expect(isSuperAdmin(undefined)).toBe(false);
+  });
+});
+
+describe("canAssignOtherParticipants Authorization Helper", () => {
+  it("allows Admin and Super Admin", () => {
+    expect(canAssignOtherParticipants({ role: "admin" })).toBe(true);
+    expect(canAssignOtherParticipants({ role: "super_admin" })).toBe(true);
+  });
+
+  it("allows Pejabat Struktural via jenis_jabatan, eselon, or structural title fallback", () => {
+    expect(
+      canAssignOtherParticipants({
+        role: "pegawai",
+        jenis_jabatan: "Struktural",
+      }),
+    ).toBe(true);
+    expect(
+      canAssignOtherParticipants({
+        role: "pegawai",
+        eselon: "III.a",
+      }),
+    ).toBe(true);
+    expect(
+      canAssignOtherParticipants({
+        role: "pegawai",
+        jabatan: "Kepala Bagian Keuangan",
+      }),
+    ).toBe(true);
+  });
+
+  it("allows Coach, Mentor, and Consultant", () => {
+    expect(canAssignOtherParticipants({ role: "pegawai", is_coach: true })).toBe(true);
+    expect(canAssignOtherParticipants({ role: "pegawai", is_mentor: true })).toBe(true);
+    expect(canAssignOtherParticipants({ role: "pegawai", is_consultant: true })).toBe(true);
+    expect(canAssignOtherParticipants({ role: "coach" })).toBe(true);
+  });
+
+  it("denies regular Pelaksana / Fungsional pegawai who are not Admin or Practitioner", () => {
+    expect(
+      canAssignOtherParticipants({
+        role: "pegawai",
+        jenis_jabatan: "Pelaksana",
+        eselon: "-",
+        jabatan: "Pengolah Data",
+        is_coach: false,
+        is_mentor: false,
+        is_consultant: false,
+      }),
+    ).toBe(false);
+    expect(
+      canAssignOtherParticipants({
+        role: "pegawai",
+        jenis_jabatan: "Fungsional",
+        eselon: "Non Eselon",
+        jabatan: "Pranata Komputer Ahli Pertama",
+      }),
+    ).toBe(false);
+    expect(canAssignOtherParticipants(null)).toBe(false);
   });
 });

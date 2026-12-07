@@ -6,34 +6,55 @@ import type { SessionItem, Meeting } from "@/lib/sessionData";
 // ─── Status Mapping ────────────────────────────────────────────────────────
 
 const STATUS_MAP: Record<string, SessionItem["status"]> = {
+  awaiting_practitioner: "menunggu_konfirmasi",
+  awaiting_participant_result: "menunggu_konfirmasi",
+  declined: "ditolak",
   pending: "menunggu_konfirmasi",
   rejected: "dikembalikan",
   confirmed: "berlangsung",
   completed: "selesai",
+  cancelled: "selesai",
 };
 
 const STATUS_LABEL_MAP: Record<string, string> = {
-  pending: "Menunggu konfirmasi",
-  rejected: "Dikembalikan",
+  awaiting_practitioner: "Menunggu Verifikasi Pendamping",
+  awaiting_participant_result: "Menunggu Hasil Coaching Peserta",
+  declined: "Ditolak Pendamping",
+  pending: "Menunggu Verifikasi Verifikator",
+  rejected: "Perlu Revisi",
   confirmed: "Berlangsung",
   completed: "Selesai",
   cancelled: "Dibatalkan",
 };
 
+function getPractitionerRoleName(type: string): string {
+  if (type === "mentoring") return "Mentor";
+  if (type === "counseling" || type === "konseling") return "Consultant";
+  return "Coach";
+}
+
 function getSection(status: string): SessionItem["section"] {
-  if (status === "pending" || status === "rejected") return "perlu_tindakan";
+  if (
+    status === "awaiting_practitioner" ||
+    status === "awaiting_participant_result" ||
+    status === "pending" ||
+    status === "rejected"
+  ) {
+    return "perlu_tindakan";
+  }
   if (status === "confirmed") return "berlangsung";
   return "selesai";
 }
 
 function getCategory(type: string): SessionItem["category"] {
   if (type === "mentoring") return "Mentoring";
+  if (type === "counseling" || type === "konseling") return "Counseling";
   return "Coaching";
 }
 
 function getMentorLabel(type: string): string {
   if (type === "mentoring") return "Mentor:";
-  if (type === "counseling") return "Konselor:";
+  if (type === "counseling" || type === "konseling") return "Consultant:";
   return "Coach:";
 }
 
@@ -70,8 +91,16 @@ function getTimeInfo(
   session: ApiSession
 ): { label: string; value: string } {
   const status = session.status;
-  if (status === "pending") {
+  if (status === "awaiting_practitioner" || status === "pending") {
     return { label: "Dibuat:", value: formatRelativeDate(session.created_at) };
+  }
+  if (status === "declined") {
+    return {
+      label: "Ditolak:",
+      value: formatRelativeDate(
+        session.practitioner_decided_at || session.updated_at
+      ),
+    };
   }
   if (status === "rejected") {
     return { label: "Dikembalikan:", value: formatRelativeDate(session.updated_at) };
@@ -100,14 +129,70 @@ function getTimeInfo(
 
 export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
   const practitionerName = s.practitioner?.full_name;
+  const practitionerRole = getPractitionerRoleName(s.type);
+  const primaryPeserta =
+    s.peserta_list?.find((p) => p.role_in_session === "utama") ||
+    s.peserta_list?.[0];
+  const pesertaName =
+    primaryPeserta?.nama?.trim() || s.client?.full_name?.trim() || undefined;
+  const pesertaNip =
+    primaryPeserta?.nip?.trim() || s.client?.nip?.trim() || undefined;
   const timeInfo = getTimeInfo(s);
   const frontendStatus = STATUS_MAP[s.status] ?? "menunggu_konfirmasi";
+
+  const statusLabel =
+    s.status === "awaiting_practitioner"
+      ? `Menunggu Verifikasi ${practitionerRole}`
+      : s.status === "awaiting_participant_result"
+        ? `Menunggu Hasil ${getCategory(s.type)} Peserta`
+        : s.status === "declined"
+          ? `Ditolak ${practitionerRole}`
+          : s.status === "pending"
+            ? "Menunggu Verifikasi Verifikator"
+            : (STATUS_LABEL_MAP[s.status] ?? s.status);
+
+  const defaultAlertType: "amber" | "red" | "blue" | undefined =
+    s.status === "awaiting_practitioner" ||
+    s.status === "awaiting_participant_result"
+      ? "amber"
+      : s.status === "pending"
+        ? "blue"
+        : s.status === "declined" || s.status === "rejected"
+          ? "red"
+          : undefined;
+
+  const verifikatorLabel = s.atasan_nama?.trim()
+    ? `Verifikator (${s.atasan_nama.trim()})`
+    : "Verifikator";
+
+  const defaultAlertText =
+    s.status === "awaiting_practitioner"
+      ? `Menunggu verifikasi kesediaan ${practitionerRole} (${practitionerName || practitionerRole}) — diterima atau ditolak dengan catatan — sebelum sesi dapat berlangsung.`
+      : s.status === "awaiting_participant_result"
+        ? `Sesi telah selesai dilaksanakan. Peserta wajib mengisi Hasil ${getCategory(s.type)} sebelum diteruskan ke ${verifikatorLabel} untuk verifikasi dan penerbitan sertifikat.`
+        : s.status === "declined"
+          ? s.practitioner_note ||
+            `Pengajuan sesi ditolak oleh ${practitionerRole}.`
+          : s.status === "pending"
+            ? `Sesi telah selesai dilaksanakan dan diajukan ke ${verifikatorLabel}. Menunggu verifikasi Verifikator untuk penerbitan sertifikat.`
+            : undefined;
+
+  const defaultAlertAuthor =
+    s.status === "awaiting_practitioner"
+      ? `Verifikasi ${practitionerRole}`
+      : s.status === "awaiting_participant_result"
+        ? "Hasil Peserta"
+        : s.status === "pending"
+          ? "Verifikasi Sertifikat"
+          : s.status === "declined"
+            ? s.practitioner_decided_by || practitionerName || practitionerRole
+            : undefined;
 
   return {
     id: s.id,
     category: getCategory(s.type),
     status: frontendStatus,
-    statusLabel: STATUS_LABEL_MAP[s.status] ?? s.status,
+    statusLabel,
     title: s.title || s.topic || `Sesi ${s.type}`,
     mentorOrCoachLabel: getMentorLabel(s.type),
     mentorOrCoachName: practitionerName || "Belum ditentukan",
@@ -117,13 +202,21 @@ export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
     token: s.token,
     currentJp: s.current_jp ?? 0,
     targetJp: s.target_jp ?? 0,
-    alertType: (s.alert_type as "amber" | "red") ?? (s.status === "pending" ? "amber" : undefined),
-    alertText: s.alert_text ?? (s.status === "pending" ? "Menunggu verifikasi dan konfirmasi pelaksanaan sesi." : undefined),
-    alertAuthor: s.alert_author ?? undefined,
+    alertType: (s.alert_type as "amber" | "red" | "blue") || defaultAlertType,
+    alertText: s.alert_text || defaultAlertText,
+    alertAuthor: s.alert_author || defaultAlertAuthor,
     section: getSection(s.status),
     progressNote: s.progress_note ?? undefined,
     sessionFormat: (s.session_format as "1-on-1" | "1-on-group") || "1-on-1",
     pesertaCount: s.peserta_list?.length || (s.session_format === "1-on-group" ? 2 : 1),
+    pesertaName,
+    pesertaNip,
+    rawStatus: s.status,
+    practitionerId: s.practitioner_id || s.practitioner?.id,
+    practitionerNip: s.practitioner?.nip?.trim() || undefined,
+    practitionerDecision: s.practitioner_decision,
+    practitionerNote: s.practitioner_note,
+    practitionerDecidedBy: s.practitioner_decided_by,
   };
 }
 

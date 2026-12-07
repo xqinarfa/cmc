@@ -1,0 +1,13 @@
+ALTER TABLE sessions
+    ADD COLUMN IF NOT EXISTS hasil_coaching TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_tindak_lanjut TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_dampak_kinerja TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_submitted_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS hasil_submitted_by VARCHAR(255) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_submitted_nip VARCHAR(50) NOT NULL DEFAULT '';
+
+ALTER TABLE session_peserta
+    ADD COLUMN IF NOT EXISTS hasil_coaching TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_tindak_lanjut TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_dampak_kinerja TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS hasil_submitted_at TIMESTAMPTZ;

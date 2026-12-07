@@ -4,9 +4,16 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
+import { User, LogOut, Award, HelpCircle } from "lucide-react";
 import { ASSETS } from "@/lib/assets";
-import { syncMyProfileWithSIK } from "@/lib/api/sik";
+import {
+  syncMyProfileWithSIK,
+  updateMyPractitionerAvailability,
+} from "@/lib/api/sik";
 import { isSuperAdminOrAdmin } from "@/lib/authGuard";
+import { notificationStore } from "@/lib/stores/notificationStore";
+import { NavbarNotificationBell } from "./NavbarNotificationBell";
+import { HelpGuideModal } from "./HelpGuideModal";
 
 export interface AppNavbarNotification {
   id: string;
@@ -33,6 +40,10 @@ export interface LoggedInUser {
   satuan_kerja?: string;
   avatar_url?: string;
   total_jp?: number;
+  is_coach?: boolean;
+  is_mentor?: boolean;
+  is_consultant?: boolean;
+  is_practitioner_available?: boolean;
 }
 
 interface AppNavbarProps {
@@ -40,36 +51,6 @@ interface AppNavbarProps {
   onOpenCoachFinder?: () => void;
   onOpenBreakdownModal?: () => void;
 }
-
-const DEFAULT_NOTIFICATIONS: AppNavbarNotification[] = [
-  {
-    id: "notif-1",
-    title: "Token Pairing Aktif",
-    message:
-      "Dr. Sari Wulandari menunggu konfirmasi token Anda (CMC-4821-7X9A).",
-    time: "10 menit yang lalu",
-    unread: true,
-    type: "info",
-  },
-  {
-    id: "notif-2",
-    title: "Verifikasi Sesi Coaching",
-    message:
-      "Sesi Coaching ke-1 bersama Rudi Santoso, M.M. telah diverifikasi 3 JP di SIASN.",
-    time: "2 jam yang lalu",
-    unread: true,
-    type: "success",
-  },
-  {
-    id: "notif-3",
-    title: "Pengingat Target Tahunan",
-    message:
-      "Sisa 6 JP lagi untuk memenuhi kewajiban 20 JP tahun anggaran 2026.",
-    time: "Kemarin",
-    unread: false,
-    type: "warning",
-  },
-];
 
 export default function AppNavbar({
   onOpenCertModal,
@@ -82,9 +63,9 @@ export default function AppNavbar({
   // Mobile menu drawer
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Dropdown menus
-  const [showNotifications, setShowNotifications] = useState(false);
+  // Dropdown menus & help modal
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   // User profile state based on authentication
   const [currentUser, setCurrentUser] = useState<LoggedInUser>({
@@ -96,6 +77,7 @@ export default function AppNavbar({
   });
 
   const [avatarImgError, setAvatarImgError] = useState(false);
+  const [isTogglingAvailability, setIsTogglingAvailability] = useState(false);
 
   // Sync logged in user from localStorage and backend API
   useEffect(() => {
@@ -115,12 +97,56 @@ export default function AppNavbar({
             unit: parsed.unit || parsed.agency || parsed.satker || prev.unit,
             avatar_url: parsed.avatar_url || prev.avatar_url,
             total_jp: parsed.total_jp ?? prev.total_jp,
+            is_coach: parsed.is_coach ?? prev.is_coach,
+            is_mentor: parsed.is_mentor ?? prev.is_mentor,
+            is_consultant: parsed.is_consultant ?? prev.is_consultant,
+            is_practitioner_available:
+              parsed.is_practitioner_available ??
+              prev.is_practitioner_available,
           }));
         }
       }
     } catch (e) {
       console.warn("Gagal membaca profil dari penyimpanan lokal:", e);
     }
+
+    const handleUserUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail && (detail.full_name || detail.name)) {
+        setAvatarImgError(false);
+        setCurrentUser((prev) => ({
+          ...prev,
+          id: detail.id || prev.id,
+          full_name:
+            detail.nama_lengkap_gelar ||
+            detail.full_name ||
+            detail.name ||
+            prev.full_name,
+          nama_lengkap_gelar: detail.nama_lengkap_gelar,
+          nip: detail.nip ?? prev.nip,
+          email: detail.email ?? prev.email,
+          role: detail.role ?? prev.role,
+          jabatan: detail.jabatan ?? prev.jabatan,
+          pangkat_golongan: detail.pangkat_golongan ?? prev.pangkat_golongan,
+          unit:
+            detail.unit_kerja ||
+            detail.unit ||
+            detail.agency ||
+            detail.satker ||
+            prev.unit,
+          unit_kerja: detail.unit_kerja ?? prev.unit_kerja,
+          satuan_kerja: detail.satuan_kerja ?? prev.satuan_kerja,
+          avatar_url: detail.avatar_url ?? "",
+          is_coach: detail.is_coach ?? prev.is_coach,
+          is_mentor: detail.is_mentor ?? prev.is_mentor,
+          is_consultant: detail.is_consultant ?? prev.is_consultant,
+          is_practitioner_available:
+            detail.is_practitioner_available ?? prev.is_practitioner_available,
+        }));
+      }
+    };
+
+    window.addEventListener("cmc_user_updated", handleUserUpdated);
 
     const token =
       localStorage.getItem("auth_token") ||
@@ -169,6 +195,10 @@ export default function AppNavbar({
               satuan_kerja: u.satuan_kerja,
               avatar_url: u.avatar_url,
               total_jp: u.total_jp ?? 14,
+              is_coach: Boolean(u.is_coach),
+              is_mentor: Boolean(u.is_mentor),
+              is_consultant: Boolean(u.is_consultant),
+              is_practitioner_available: u.is_practitioner_available ?? true,
             };
             setCurrentUser(updated);
             try {
@@ -187,7 +217,61 @@ export default function AppNavbar({
           // Fallback to cached profile if backend is unreachable
         });
     }
+
+    return () => {
+      window.removeEventListener("cmc_user_updated", handleUserUpdated);
+    };
   }, []);
+
+  const isPractitioner = Boolean(
+    currentUser.is_coach || currentUser.is_mentor || currentUser.is_consultant,
+  );
+  const practitionerRoles = [
+    currentUser.is_coach && "Coach",
+    currentUser.is_mentor && "Mentor",
+    currentUser.is_consultant && "Consultant",
+  ].filter(Boolean) as string[];
+  const isAvailablePractitioner = currentUser.is_practitioner_available ?? true;
+
+  const handleTogglePractitionerAvailability = async () => {
+    if (!isPractitioner || isTogglingAvailability) return;
+    const prevVal = isAvailablePractitioner;
+    const nextVal = !prevVal;
+
+    setIsTogglingAvailability(true);
+    setCurrentUser((prev) => ({
+      ...prev,
+      is_practitioner_available: nextVal,
+    }));
+
+    const res = await updateMyPractitionerAvailability(nextVal);
+    setIsTogglingAvailability(false);
+
+    if (!res.success) {
+      // Rollback on failure
+      setCurrentUser((prev) => ({
+        ...prev,
+        is_practitioner_available: prevVal,
+      }));
+      return;
+    }
+
+    try {
+      const stored =
+        localStorage.getItem("user") || localStorage.getItem("cmc_user");
+      const parsed = stored ? JSON.parse(stored) : {};
+      const merged = {
+        ...parsed,
+        ...(res.data || {}),
+        is_practitioner_available: nextVal,
+      };
+      localStorage.setItem("user", JSON.stringify(merged));
+      localStorage.setItem("cmc_user", JSON.stringify(merged));
+      window.dispatchEvent(
+        new CustomEvent("cmc_user_updated", { detail: merged }),
+      );
+    } catch {}
+  };
 
   const getRoleBadge = (role?: string) => {
     switch (role?.toLowerCase()) {
@@ -253,6 +337,7 @@ export default function AppNavbar({
 
   const handleLogout = () => {
     setShowProfileMenu(false);
+    notificationStore.resetAll();
     try {
       localStorage.removeItem("auth_token");
       localStorage.removeItem("token");
@@ -291,14 +376,7 @@ export default function AppNavbar({
     }
   };
 
-  // Notifications state
-  const [notifications, setNotifications] = useState<AppNavbarNotification[]>(
-    DEFAULT_NOTIFICATIONS,
-  );
-  const unreadCount = notifications.filter((n) => n.unread).length;
-
   // Refs for outside click dismissal
-  const notificationMenuRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   // Determine active item based on current pathname
@@ -313,7 +391,10 @@ export default function AppNavbar({
     if (pathname.startsWith("/program")) return "Program";
     if (pathname.startsWith("/pengembangan")) return "Pengembangan";
     if (pathname.startsWith("/sertifikat")) return "Sertifikat";
+    if (pathname.startsWith("/diskusi") || pathname.startsWith("/pesan"))
+      return "Pesan";
     if (pathname.startsWith("/pengaturan")) return "Pengaturan";
+    if (pathname.startsWith("/notifikasi")) return "Notifikasi";
     return "Beranda";
   };
 
@@ -322,12 +403,6 @@ export default function AppNavbar({
   // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        notificationMenuRef.current &&
-        !notificationMenuRef.current.contains(event.target as Node)
-      ) {
-        setShowNotifications(false);
-      }
       if (
         profileMenuRef.current &&
         !profileMenuRef.current.contains(event.target as Node)
@@ -364,6 +439,8 @@ export default function AppNavbar({
       }
     } else if (id === "Sertifikat") {
       router.push("/sertifikat");
+    } else if (id === "Pesan") {
+      router.push("/diskusi");
     } else if (id === "Pengembangan") {
       router.push("/dashboard#pengembangan");
     } else if (id === "Pengaturan") {
@@ -373,116 +450,28 @@ export default function AppNavbar({
 
   const navItems = [
     { id: "Beranda", label: "Beranda" },
-    { id: "Sesi", label: "Sesi" },
+    // { id: "Sesi", label: "Sesi" },
     { id: "Sertifikat", label: "Sertifikat" },
+    { id: "Pesan", label: "Pesan" },
     ...(canAccessMaster ? [{ id: "Master", label: "Master" }] : []),
     // { id: "Pengembangan", label: "Pengembangan" },
     // { id: "Pengaturan", label: "Pengaturan" },
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-[#e2e6eb] transition-all">
-      <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 h-[60px] flex items-center justify-between gap-4">
-        {/* Left: Mobile Trigger & Logo */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden size-9 rounded-lg hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 outline-none"
-            aria-label="Buka Menu Navigasi"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 6h16M4 12h16M4 18h16"
-              />
-            </svg>
-          </button>
-
-          <Link
-            href="/"
-            className="flex items-center gap-3 group"
-            title="Kembali ke Landing Page Utama"
-            aria-label="Kembali ke Landing Page Utama"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={ASSETS.corpuLogo}
-              alt="Logo Kemenhub Corporate University"
-              className="h-8 w-auto object-contain shrink-0 group-hover:scale-[1.02] transition-transform"
-            />
-            <div className="hidden sm:block w-px h-6 bg-[#e2e8f0]" />
-            <div className="hidden sm:flex flex-col leading-none">
-              <span className="font-bold text-[#0f172a] text-[13px] leading-tight tracking-[-0.2px] group-hover:text-blue-700 transition-colors">
-                CMC
-              </span>
-              <span className="text-[#64748b] text-[10px] leading-tight tracking-[-0.2px]">
-                Kemenhub
-              </span>
-            </div>
-          </Link>
-        </div>
-
-        {/* Center: Desktop Navigation Items */}
-        <LayoutGroup id="navbar-tabs">
-          <nav
-            className="hidden md:flex items-center gap-1 flex-1 h-[37px] ml-4"
-            aria-label="Menu Utama"
-          >
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`relative px-[12px] py-[8px] rounded-[6px] text-[13.5px] leading-[20.25px] transition-colors cursor-pointer outline-none ${
-                    isActive
-                      ? "text-[#0f172a] font-semibold"
-                      : "text-[#64748b] font-medium hover:text-[#0f172a]"
-                  }`}
-                  aria-current={isActive ? "page" : undefined}
-                >
-                  <span className="relative z-10">{item.label}</span>
-                  {isActive && (
-                    <motion.span
-                      layoutId="activeNavbarIndicator"
-                      className="absolute -bottom-[8px] left-[12px] right-[12px] h-[2px] bg-[#0f172a] rounded-[1px]"
-                      transition={{
-                        type: "spring",
-                        stiffness: 450,
-                        damping: 32,
-                      }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </LayoutGroup>
-
-        {/* Right: Actions Controls */}
-        <div className="flex items-center gap-1">
-          {/* Notification Bell with Dropdown */}
-          <div className="relative" ref={notificationMenuRef}>
-            <motion.button
+    <>
+      <header className="sticky top-0 z-40 bg-white border-b border-[#e2e6eb] transition-all">
+        <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 h-[60px] flex items-center justify-between gap-4">
+          {/* Left: Mobile Trigger & Logo */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
               type="button"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setShowNotifications(!showNotifications)}
-              aria-label={`Notifikasi (${unreadCount} belum dibaca)`}
-              aria-expanded={showNotifications}
-              className="relative size-[34px] rounded-[6px] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer outline-none"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="md:hidden size-9 rounded-lg hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 outline-none"
+              aria-label="Buka Menu Navigasi"
             >
               <svg
-                className="size-[17px] text-[#334155]"
+                className="w-5 h-5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -491,349 +480,293 @@ export default function AppNavbar({
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                  d="M4 6h16M4 12h16M4 18h16"
                 />
               </svg>
-              <div className="absolute bg-[#b42318] border border-solid border-white right-[7px] top-[7px] rounded-[3.5px] size-[7px]" />
-            </motion.button>
+            </button>
 
-            {/* Notification Popover with AnimatePresence */}
-            <AnimatePresence>
-              {showNotifications && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ type: "spring", duration: 0.22, bounce: 0 }}
-                  className="absolute right-0 top-full mt-2 w-[calc(100vw-32px)] max-w-sm sm:w-92 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 origin-top-right"
-                >
-                  <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900 text-xs">
-                        Pemberitahuan
-                      </span>
-                      {unreadCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
-                          {unreadCount} Baru
-                        </span>
-                      )}
-                    </div>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNotifications(
-                            notifications.map((n) => ({ ...n, unread: false })),
-                          );
-                        }}
-                        className="text-[11px] font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
-                      >
-                        Tandai semua dibaca
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                    {notifications.map((notif) => (
-                      <div
-                        key={notif.id}
-                        className={`p-3.5 flex items-start gap-3 transition-colors ${
-                          notif.unread
-                            ? "bg-blue-50/40 hover:bg-blue-50/70"
-                            : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <div
-                          className={`size-2 rounded-full mt-1.5 shrink-0 ${
-                            notif.type === "success"
-                              ? "bg-emerald-500"
-                              : notif.type === "warning"
-                                ? "bg-amber-500"
-                                : "bg-blue-600"
-                          }`}
-                        />
-                        <div className="flex-1 flex flex-col gap-0.5">
-                          <span className="font-semibold text-xs text-slate-900 leading-snug">
-                            {notif.title}
-                          </span>
-                          <span className="text-[11.5px] text-slate-600 leading-relaxed">
-                            {notif.message}
-                          </span>
-                          <span className="text-[10px] text-slate-400 mt-1">
-                            {notif.time}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="px-3.5 pt-2 border-t border-slate-100 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowNotifications(false)}
-                      className="text-[11.5px] font-semibold text-slate-600 hover:text-slate-900 py-1 cursor-pointer"
-                    >
-                      Tutup
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <Link
+              href="/"
+              className="flex items-center gap-3 group"
+              title="Kembali ke Landing Page Utama"
+              aria-label="Kembali ke Landing Page Utama"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={ASSETS.corpuLogo}
+                alt="Logo Kemenhub Corporate University"
+                className="h-8 w-auto object-contain shrink-0 group-hover:scale-[1.02] transition-transform"
+              />
+              <div className="hidden sm:block w-px h-6 bg-[#e2e8f0]" />
+              <div className="hidden sm:flex flex-col leading-none">
+                <span className="font-bold text-[#0f172a] text-[13px] leading-tight tracking-[-0.2px] group-hover:text-blue-700 transition-colors">
+                  CMC
+                </span>
+                <span className="text-[#64748b] text-[10px] leading-tight tracking-[-0.2px]">
+                  Kemenhub
+                </span>
+              </div>
+            </Link>
           </div>
 
-          {/* User Profile Dropdown */}
-          <div className="relative pl-[6px]" ref={profileMenuRef}>
+          {/* Center: Desktop Navigation Items */}
+          <LayoutGroup id="navbar-tabs">
+            <nav
+              className="hidden md:flex items-center gap-1 flex-1 h-[37px] ml-4"
+              aria-label="Menu Utama"
+            >
+              {navItems.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`relative px-[12px] py-[8px] rounded-[6px] text-[13.5px] leading-[20.25px] transition-colors cursor-pointer outline-none ${
+                      isActive
+                        ? "text-[#0f172a] font-semibold"
+                        : "text-[#64748b] font-medium hover:text-[#0f172a]"
+                    }`}
+                    aria-current={isActive ? "page" : undefined}
+                  >
+                    <span className="relative z-10">{item.label}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="activeNavbarIndicator"
+                        className="absolute -bottom-[8px] left-[12px] right-[12px] h-[2px] bg-[#0f172a] rounded-[1px]"
+                        transition={{
+                          type: "spring",
+                          stiffness: 450,
+                          damping: 32,
+                        }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </LayoutGroup>
+
+          {/* Right: Actions Controls */}
+          <div className="flex items-center gap-1">
+            {/* Dynamic Practitioner Availability Toggle (hanya tampil jika user ditunjuk sebagai Coach/Mentor/Consultant) */}
+            {isPractitioner && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isAvailablePractitioner}
+                disabled={isTogglingAvailability}
+                onClick={handleTogglePractitionerAvailability}
+                title={`Status ${practitionerRoles.join(" / ")}: ${
+                  isAvailablePractitioner ? "Tersedia" : "Belum Tersedia"
+                }. Klik untuk mengubah.`}
+                className={`hidden md:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                  isAvailablePractitioner
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                    : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200/70"
+                }`}
+              >
+                <span
+                  className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                    isAvailablePractitioner ? "bg-emerald-500" : "bg-slate-400"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                      isAvailablePractitioner
+                        ? "translate-x-3.5"
+                        : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+                <span className="whitespace-nowrap">
+                  {isAvailablePractitioner ? "Bersedia" : "Beristirahat"}
+                </span>
+              </button>
+            )}
+
+            {/* Isolated Real-Time WebSocket Notification Bell & Unread Popover */}
+            <NavbarNotificationBell />
+
+            {/* Icon-Only Help Button (Opens System Timeline & FAQ Modal) */}
             <motion.button
               type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setShowProfileMenu(!showProfileMenu)}
-              aria-expanded={showProfileMenu}
-              aria-haspopup="true"
-              className="flex items-center gap-[6px] pl-[3px] pr-[6px] py-[3px] rounded-[6px] hover:bg-slate-100 transition-colors cursor-pointer outline-none"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setShowHelpModal(true)}
+              aria-label="Bantuan, Alur Sistem & FAQ"
+              title="Bantuan, Alur Sistem & FAQ"
+              className="relative size-[34px] rounded-[6px] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer outline-none text-[#334155] hover:text-[#0a2540]"
             >
-              <div className="relative rounded-full shrink-0 size-[32px] overflow-hidden bg-gradient-to-br from-[#0a2540] to-blue-800 text-white font-bold text-xs flex items-center justify-center border border-slate-200 shadow-2xs">
-                {currentUser.avatar_url && !avatarImgError ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentUser.avatar_url}
-                    alt={currentUser.full_name}
-                    className="size-full object-cover"
-                    onError={() => setAvatarImgError(true)}
-                  />
-                ) : (
-                  <span>{getInitials(currentUser.full_name)}</span>
-                )}
-              </div>
-              <svg
-                className={`w-[10px] h-[10px] text-slate-500 transition-transform duration-200 ${
-                  showProfileMenu ? "rotate-180" : ""
-                }`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 9l-7 7-7-7"
-                />
-              </svg>
+              <HelpCircle className="size-[17px]" />
             </motion.button>
 
-            {/* Profile Menu Dropdown with AnimatePresence */}
-            <AnimatePresence>
-              {showProfileMenu && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ type: "spring", duration: 0.22, bounce: 0 }}
-                  className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs origin-top-right"
-                >
-                  <div className="px-4 py-3 border-b border-slate-100 flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900 text-[13px] truncate">
-                        {currentUser.full_name}
-                      </span>
-                      <span
-                        className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
-                          getRoleBadge(currentUser.role).color
-                        }`}
-                      >
-                        {getRoleBadge(currentUser.role).label}
-                      </span>
-                    </div>
-                    {currentUser.nip && (
-                      <span className="text-[11px] font-mono text-slate-500">
-                        NIP: {currentUser.nip}
-                      </span>
-                    )}
-                    <span className="text-[11px] text-blue-700 font-medium">
-                      {getDisplayUnit(currentUser)}
-                    </span>
-                  </div>
-
-                  <div className="py-1">
-                    <button
-                      type="button"
-                      disabled={isSyncingSIK}
-                      onClick={handleSyncSIK}
-                      className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between cursor-pointer disabled:opacity-60"
-                    >
-                      <div className="flex items-center gap-2">
-                        <svg
-                          className={`size-3.5 text-emerald-600 ${
-                            isSyncingSIK ? "animate-spin" : ""
-                          }`}
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                          />
-                        </svg>
-                        <span>
-                          {isSyncingSIK
-                            ? "Menyinkronkan SIK..."
-                            : "Sinkronkan Data SIK"}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                        SIK
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        if (onOpenBreakdownModal) {
-                          onOpenBreakdownModal();
-                        } else {
-                          router.push("/dashboard?open=breakdown");
-                        }
-                      }}
-                      className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
-                    >
-                      <span>Riwayat Capaian 20 JP</span>
-                      <span className="text-[11px] font-bold text-blue-700">
-                        {currentUser.total_jp ?? 14} JP
-                      </span>
-                    </button>
-                    {canAccessMaster && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowProfileMenu(false);
-                          router.push("/master-pegawai");
-                        }}
-                        className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
-                      >
-                        <span>Direktori Master Pegawai</span>
-                        <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
-                          SIK
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        router.push("/sertifikat");
-                      }}
-                      className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Sertifikat Kompetensi
-                    </button>
-                    <Link
-                      href="/#faq"
-                      onClick={() => setShowProfileMenu(false)}
-                      className="block px-4 py-2 text-slate-700 hover:bg-slate-50"
-                    >
-                      Bantuan &amp; Panduan Pengguna
-                    </Link>
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full text-left px-4 py-2 text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer flex items-center gap-2 transition-colors"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                        />
-                      </svg>
-                      <span>Keluar dari Akun (Logout)</span>
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Navigation Drawer with AnimatePresence */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-            className="md:hidden border-t border-slate-200 px-4 py-3 bg-white flex flex-col gap-2 shadow-lg overflow-hidden"
-          >
-            {/* Mobile User Info Card */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="size-8 rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+            {/* User Profile Dropdown */}
+            <div className="relative pl-[6px]" ref={profileMenuRef}>
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setShowProfileMenu(!showProfileMenu)}
+                aria-expanded={showProfileMenu}
+                aria-haspopup="true"
+                className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer outline-none"
+              >
+                <div className="relative rounded-full shrink-0 size-[34px] overflow-hidden bg-gradient-to-br from-[#0a2540] to-blue-800 text-white font-bold text-xs flex items-center justify-center border border-slate-200 shadow-2xs">
                   {currentUser.avatar_url && !avatarImgError ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={currentUser.avatar_url}
                       alt={currentUser.full_name}
-                      className="size-full object-cover rounded-full"
+                      className="size-full object-cover"
                       onError={() => setAvatarImgError(true)}
                     />
                   ) : (
                     <span>{getInitials(currentUser.full_name)}</span>
                   )}
                 </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="text-xs font-bold text-slate-900 truncate">
+                <div className="hidden sm:flex flex-col items-start text-left max-w-[160px] lg:max-w-[200px]">
+                  <span className="text-xs font-bold text-slate-900 leading-tight truncate w-full">
                     {currentUser.full_name}
                   </span>
-                  <span className="text-[10px] text-slate-500 truncate">
-                    {currentUser.nip
-                      ? `NIP: ${currentUser.nip}`
-                      : getDisplayUnit(currentUser)}
-                  </span>
+                  {currentUser.nip && (
+                    <span className="text-[10.5px] font-mono text-slate-500 leading-tight truncate w-full">
+                      NIP: {currentUser.nip}
+                    </span>
+                  )}
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded hover:bg-rose-50 cursor-pointer"
-              >
-                Logout
-              </button>
-            </div>
-
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? "bg-blue-50 text-blue-800 font-bold"
-                      : "text-slate-700 hover:bg-slate-50"
+                <svg
+                  className={`w-[12px] h-[12px] text-slate-500 transition-transform duration-200 shrink-0 ${
+                    showProfileMenu ? "rotate-180" : ""
                   }`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
                 >
-                  {item.label}
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19 9l-7 7-7-7"
+                  />
+                </svg>
+              </motion.button>
+
+              {/* Profile Menu Dropdown with AnimatePresence */}
+              <AnimatePresence>
+                {showProfileMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                    transition={{ type: "spring", duration: 0.22, bounce: 0 }}
+                    className="absolute right-0 top-full mt-4 w-60 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs origin-top-right"
+                  >
+                    <div className="pb-1 border-b border-slate-100">
+                      <Link
+                        href="/profile"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="w-full text-left px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#0a2540] font-semibold cursor-pointer flex items-center gap-2 transition-colors"
+                      >
+                        <User className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Profile</span>
+                      </Link>
+                    </div>
+
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full text-left px-4 py-2 text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer flex items-center gap-2 transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Keluar</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Navigation Drawer with AnimatePresence */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="md:hidden border-t border-slate-200 px-4 py-3 bg-white flex flex-col gap-2 shadow-lg overflow-hidden"
+            >
+              {/* Mobile User Info Card */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1"
+                >
+                  <div className="size-8 rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                    {currentUser.avatar_url && !avatarImgError ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={currentUser.avatar_url}
+                        alt={currentUser.full_name}
+                        className="size-full object-cover rounded-full"
+                        onError={() => setAvatarImgError(true)}
+                      />
+                    ) : (
+                      <span>{getInitials(currentUser.full_name)}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {currentUser.full_name}
+                    </span>
+                    <span className="text-[10px] text-slate-500 truncate">
+                      {currentUser.nip
+                        ? `NIP: ${currentUser.nip}`
+                        : getDisplayUnit(currentUser)}
+                    </span>
+                  </div>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded hover:bg-rose-50 cursor-pointer shrink-0"
+                >
+                  Keluar
                 </button>
-              );
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </header>
+              </div>
+
+              {navItems.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-blue-50 text-blue-800 font-bold"
+                        : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </header>
+
+      {/* Help, System Timeline & FAQ Modal */}
+      <HelpGuideModal
+        isOpen={showHelpModal}
+        onClose={() => setShowHelpModal(false)}
+      />
+    </>
   );
 }
