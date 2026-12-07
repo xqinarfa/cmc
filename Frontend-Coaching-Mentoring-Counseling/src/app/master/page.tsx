@@ -311,78 +311,56 @@ function MasterDashboardContent() {
             <div className="flex-1 h-px bg-[#e2e6eb] min-w-[24px]" />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Master Pegawai */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: 0.05, ease: "easeOut" }}
-              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_28px_rgba(15,23,42,0.08)] hover:border-[#0a2540]/30 transition-all duration-200 flex flex-col overflow-hidden"
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_24px_rgba(15,23,42,0.07)] hover:border-[#0a2540]/30 transition-all duration-200 flex flex-col overflow-hidden"
             >
-              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="size-12 rounded-[12px] bg-[#0a2540]/5 border border-[#0a2540]/15 flex items-center justify-center text-[#0a2540] group-hover:bg-[#0a2540] group-hover:text-white transition-colors">
-                      <Users className="size-6" strokeWidth={2} />
+              <div className="p-5 flex-1 flex flex-col justify-between gap-5">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="size-10 rounded-[10px] bg-[#0a2540]/5 border border-[#0a2540]/15 flex items-center justify-center text-[#0a2540] group-hover:bg-[#0a2540] group-hover:text-white transition-colors">
+                      <Users className="size-5" strokeWidth={2} />
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-[#0a2540] border border-blue-200/80">
-                      <span className="size-1.5 rounded-full bg-blue-600" />
-                      Direktori ASN
+                    <span className="text-[11px] font-semibold text-[#64748b] bg-slate-50 border border-[#e2e6eb] px-2 py-0.5 rounded-full">
+                      {stats.totalPegawai.toLocaleString("id-ID")} ASN
                     </span>
                   </div>
 
-                  <h2 className="text-[20px] font-bold text-[#0f172a] tracking-[-0.2px]">
-                    Master Pegawai
-                  </h2>
-
-                  <p className="mt-2 text-[13px] text-[#64748b] leading-relaxed">
-                    Manajemen data aparatur sipil negara terpusat. Cari pegawai
-                    berdasarkan NIP, nama, jabatan, atau instansi, kelola data
-                    penempatan, pantau riwayat sinkronisasi SIK, dan akses
-                    profil lengkap aparatur.
-                  </p>
-
-                  {/* Highlights feature list */}
-                  <div className="mt-5 space-y-2">
-                    {[
-                      "Pencarian Cerdas Multi-Kriteria (NIP, Nama, Jabatan)",
-                      "Sinkronisasi SOAP SIK Dephub Otomatis & Manual (Multi-Kantor)",
-                      "Log & Riwayat Perubahan Data Pegawai Tersimpan",
-                      "Tampilan Grid Kartu & Tabel Responsif dengan Pagination",
-                    ].map((item) => (
-                      <div
-                        key={item}
-                        className="flex items-center gap-2.5 text-[12px] text-[#475569]"
-                      >
-                        <Check
-                          className="size-4 text-[#067647] shrink-0"
-                          strokeWidth={2.5}
-                        />
-                        <span>{item}</span>
-                      </div>
-                    ))}
+                  <div>
+                    <h2 className="text-[16px] font-bold text-[#0f172a] tracking-[-0.2px]">
+                      Master Pegawai
+                    </h2>
+                    <p className="text-[12px] text-[#64748b] mt-0.5 leading-relaxed">
+                      Direktori ASN, peran praktisi, dan sinkronisasi SIK.
+                    </p>
                   </div>
                 </div>
 
-                {/* Card Actions & Footer */}
-                <div className="mt-7 pt-5 border-t border-[#e2e6eb] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <Link
-                    href="/master-pegawai/sync-history"
-                    className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#334155] bg-slate-50 hover:bg-slate-100 border border-[#e2e6eb] rounded-[8px] transition-colors"
-                  >
-                    <History className="size-3.5 text-[#64748b]" strokeWidth={2} />
-                    <span>Riwayat Sinkronisasi</span>
-                  </Link>
-
+                {/* Card Actions */}
+                <div className="pt-3.5 border-t border-[#e2e6eb] flex flex-col gap-2">
                   <Link
                     href="/master-pegawai"
-                    className="h-9 px-4 inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
+                    className="w-full h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
                   >
                     <span>Buka Master Pegawai</span>
                     <ArrowRight
                       className="size-3.5 group-hover:translate-x-0.5 transition-transform"
                       strokeWidth={2.2}
                     />
+                  </Link>
+                  <Link
+                    href="/master-pegawai/sync-history"
+                    className="w-full h-8 px-3 inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-[#475569] bg-slate-50 hover:bg-slate-100 border border-[#e2e6eb] rounded-[8px] transition-colors"
+                  >
+                    <History
+                      className="size-3.5 text-[#64748b]"
+                      strokeWidth={2}
+                    />
+                    <span>Riwayat Sinkronisasi</span>
                   </Link>
                 </div>
               </div>
@@ -393,73 +371,34 @@ function MasterDashboardContent() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }}
-              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_28px_rgba(15,23,42,0.08)] hover:border-amber-400/70 transition-all duration-200 flex flex-col overflow-hidden"
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_24px_rgba(15,23,42,0.07)] hover:border-amber-400/70 transition-all duration-200 flex flex-col overflow-hidden"
             >
-              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="size-12 rounded-[12px] bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                      <Building2 className="size-6" strokeWidth={2} />
+              <div className="p-5 flex-1 flex flex-col justify-between gap-5">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="size-10 rounded-[10px] bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700 group-hover:bg-amber-600 group-hover:text-white transition-colors">
+                      <Building2 className="size-5" strokeWidth={2} />
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                      <span className="size-1.5 rounded-full bg-amber-600" />
-                      Hierarki Organisasi 3 Tingkat
+                    <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full">
+                      {stats.totalUnit.toLocaleString("id-ID")} Unit
                     </span>
                   </div>
 
-                  <h2 className="text-[20px] font-bold text-[#0f172a] tracking-[-0.2px]">
-                    Master Instansi
-                  </h2>
-
-                  <p className="mt-2 text-[13px] text-[#64748b] leading-relaxed">
-                    Manajemen struktur kelembagaan Kementerian Perhubungan
-                    secara terstruktur. Visualisasi pohon hierarki Satuan Kerja,
-                    Unit Kerja, dan Sub Unit Kerja beserta daftar personil
-                    aparatur pada tiap kantor.
-                  </p>
-
-                  {/* Highlights feature list */}
-                  <div className="mt-5 space-y-2">
-                    {[
-                      "Visualisasi Pohon Organisasi Interaktif (Hierarki Tree)",
-                      `${stats.totalSatker > 0 ? `${stats.totalSatker} Satuan Kerja` : "Satuan Kerja"} & ${stats.totalUnit > 0 ? `${stats.totalUnit}+ Unit Kerja` : "Unit Kerja"} se-Indonesia`,
-                      "Daftar Roster Pegawai Langsung per Instansi Terpilih",
-                      "Sinkronisasi Data Kantor & Sub Unit Langsung dari SIK Dephub",
-                    ].map((item) => (
-                      <div
-                        key={item}
-                        className="flex items-center gap-2.5 text-[12px] text-[#475569]"
-                      >
-                        <Check
-                          className="size-4 text-[#067647] shrink-0"
-                          strokeWidth={2.5}
-                        />
-                        <span>{item}</span>
-                      </div>
-                    ))}
+                  <div>
+                    <h2 className="text-[16px] font-bold text-[#0f172a] tracking-[-0.2px]">
+                      Master Instansi
+                    </h2>
+                    <p className="text-[12px] text-[#64748b] mt-0.5 leading-relaxed">
+                      Hierarki Satuan Kerja, Unit Kerja, dan Sub Unit.
+                    </p>
                   </div>
                 </div>
 
-                {/* Card Actions & Footer */}
-                <div className="mt-7 pt-5 border-t border-[#e2e6eb] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="text-[12px] text-[#64748b] flex items-center gap-1.5">
-                    <span className="font-semibold text-[#0f172a]">
-                      {stats.totalSatker}
-                    </span>{" "}
-                    Satker &bull;{" "}
-                    <span className="font-semibold text-[#0f172a]">
-                      {stats.totalUnit}
-                    </span>{" "}
-                    Unit &bull;{" "}
-                    <span className="font-semibold text-[#0f172a]">
-                      {stats.totalSubUnit}
-                    </span>{" "}
-                    Sub Unit
-                  </div>
-
+                {/* Card Actions */}
+                <div className="pt-3.5 border-t border-[#e2e6eb] flex flex-col gap-2">
                   <Link
                     href="/master-instansi"
-                    className="h-9 px-4 inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
+                    className="w-full h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
                   >
                     <span>Buka Master Instansi</span>
                     <ArrowRight
