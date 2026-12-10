@@ -1551,9 +1551,12 @@ func (u *sessionUsecase) SubmitHasilCoaching(ctx context.Context, sessionID uuid
 		actorName = strings.TrimSpace(actorUser.FullName)
 	}
 
-	if !role.IsAdmin() {
+	isPractitioner := (session.PractitionerID != uuid.Nil && session.PractitionerID == currentUserID) ||
+		(session.Practitioner != nil && authNIP != "" && strings.EqualFold(strings.TrimSpace(session.Practitioner.NIP), authNIP))
+
+	if !role.IsAdmin() && !isPractitioner {
 		if !isUserSessionParticipant(session, currentUserID, authNIP, authEmail) {
-			return nil, fmt.Errorf("%w: hanya peserta terdaftar pada sesi ini yang dapat mengisi hasil coaching", sharederrors.ErrForbidden)
+			return nil, fmt.Errorf("%w: hanya peserta terdaftar atau %s pada sesi ini yang dapat mengisi hasil sesi", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
 		}
 	}
 

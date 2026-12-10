@@ -610,7 +610,11 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
     }
   };
 
-  const handleFinishSession = async () => {
+  const handleFinishSession = async (hasilPayload?: {
+    hasil_coaching: string;
+    hasil_tindak_lanjut: string;
+    hasil_dampak_kinerja: string;
+  }) => {
     if (!sessionId) return;
     setIsSubmittingFinish(true);
     try {
@@ -620,6 +624,23 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
           : isAdmin && !isPractitioner
             ? "Admin"
             : practitionerRole;
+
+      if (hasilPayload && hasilPayload.hasil_coaching.trim()) {
+        // 1-step UX: simpan hasil sesi sekaligus ajukan ke Verifikator
+        await submitHasilCoaching(sessionId, hasilPayload);
+        await updateSessionStatus(
+          sessionId,
+          "pending",
+          `Sesi diselesaikan beserta Hasil ${sessionCategory} oleh ${actorLabel} dan diajukan ke Verifikator untuk persetujuan`,
+        ).catch(() => null);
+        setShowFinishModal(false);
+        showToast(
+          `Hasil ${sessionCategory} berhasil disimpan dan sesi langsung diajukan ke ${session?.atasan_nama || "Verifikator"} untuk persetujuan & penerbitan sertifikat!`,
+        );
+        loadSessionData();
+        return;
+      }
+
       const hasHasilAlready = Boolean(session?.hasil_coaching?.trim());
       const nextStatus = hasHasilAlready
         ? "pending"
@@ -653,6 +674,11 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
     date: string;
     time: string;
     note: string;
+    hasil?: {
+      hasil_coaching: string;
+      hasil_tindak_lanjut: string;
+      hasil_dampak_kinerja: string;
+    };
   }) => {
     if (!sessionId) return;
     setIsSubmittingFinish(true);
@@ -671,11 +697,14 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
         summary: summaryParts.join(" "),
         jp_collected: 2,
       });
+      if (payload.hasil && payload.hasil.hasil_coaching.trim()) {
+        await submitHasilCoaching(sessionId, payload.hasil);
+      }
       const newEntry = mapApiMeetingToMeeting(created);
       setMeetings((prev) => [...prev, newEntry]);
       setShowFinishModal(false);
       showToast(
-        `Penyelesaian sesi berhasil dijadwalkan pada ${payload.date} pukul ${payload.time} WIB!`,
+        `Jadwal penyelesaian (${payload.date} ${payload.time} WIB) & Hasil ${sessionCategory} berhasil disimpan!`,
       );
       loadSessionData();
     } catch (err) {
@@ -1500,7 +1529,10 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                         </div>
                       </div>
 
-                      {(isParticipant || isAdmin) &&
+                      {(isParticipant ||
+                        isPractitioner ||
+                        isSessionModerator ||
+                        isAdmin) &&
                         !isSessionCompleted &&
                         !isPendingApproval &&
                         !isDeclinedByPractitioner &&
@@ -2095,9 +2127,13 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                 ? "Admin"
                 : practitionerRole
           }
+          sessionCategory={sessionCategory}
           verifikatorName={
             session?.atasan_nama || "Verifikator (Atasan Langsung)"
           }
+          initialHasil={session?.hasil_coaching || ""}
+          initialTindakLanjut={session?.hasil_tindak_lanjut || ""}
+          initialDampakKinerja={session?.hasil_dampak_kinerja || ""}
         />
       )}
 

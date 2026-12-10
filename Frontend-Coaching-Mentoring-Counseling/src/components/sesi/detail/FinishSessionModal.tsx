@@ -8,17 +8,28 @@ export interface ScheduleFinishPayload {
   date: string;
   time: string;
   note: string;
+  hasil?: FinishWithHasilPayload;
+}
+
+export interface FinishWithHasilPayload {
+  hasil_coaching: string;
+  hasil_tindak_lanjut: string;
+  hasil_dampak_kinerja: string;
 }
 
 interface FinishSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void | Promise<void>;
+  onConfirm: (hasil?: FinishWithHasilPayload) => void | Promise<void>;
   onScheduleFinish?: (payload: ScheduleFinishPayload) => void | Promise<void>;
   initialMode?: "now" | "schedule";
   isSubmitting?: boolean;
   practitionerRole?: string;
+  sessionCategory?: string;
   verifikatorName?: string;
+  initialHasil?: string;
+  initialTindakLanjut?: string;
+  initialDampakKinerja?: string;
 }
 
 function getDefaultScheduleDate(): string {
@@ -35,7 +46,11 @@ export function FinishSessionModal({
   initialMode = "now",
   isSubmitting = false,
   practitionerRole = "Coach / Mentor / Consultant",
+  sessionCategory = "Coaching",
   verifikatorName = "Verifikator (Atasan Langsung)",
+  initialHasil = "",
+  initialTindakLanjut = "",
+  initialDampakKinerja = "",
 }: FinishSessionModalProps) {
   const [mode, setMode] = useState<"now" | "schedule">(initialMode);
   const [scheduleDate, setScheduleDate] = useState<string>(
@@ -44,22 +59,79 @@ export function FinishSessionModal({
   const [scheduleTime, setScheduleTime] = useState<string>("16:00");
   const [scheduleNote, setScheduleNote] = useState<string>("");
 
+  const [hasilCoaching, setHasilCoaching] = useState<string>(initialHasil);
+  const [tindakLanjut, setTindakLanjut] = useState<string>(initialTindakLanjut);
+  const [dampakKinerja, setDampakKinerja] = useState<string>(
+    initialDampakKinerja,
+  );
+  const [hasilError, setHasilError] = useState<string | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
       setScheduleDate(getDefaultScheduleDate());
       setScheduleTime("16:00");
       setScheduleNote("");
+      setHasilCoaching(initialHasil || "");
+      setTindakLanjut(initialTindakLanjut || "");
+      setDampakKinerja(initialDampakKinerja || "");
+      setHasilError(null);
     }
-  }, [isOpen, initialMode]);
+  }, [
+    isOpen,
+    initialMode,
+    initialHasil,
+    initialTindakLanjut,
+    initialDampakKinerja,
+  ]);
+
+  const handleFinishNowSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanHasil = hasilCoaching.trim();
+    const cleanTindak = tindakLanjut.trim();
+    if (cleanHasil.length < 10) {
+      setHasilError(
+        `Ringkasan hasil ${sessionCategory} wajib diisi minimal 10 karakter.`,
+      );
+      return;
+    }
+    if (cleanTindak.length < 5) {
+      setHasilError("Rencana tindak lanjut wajib diisi (minimal 5 karakter).");
+      return;
+    }
+    setHasilError(null);
+    void onConfirm({
+      hasil_coaching: cleanHasil,
+      hasil_tindak_lanjut: cleanTindak,
+      hasil_dampak_kinerja: dampakKinerja.trim(),
+    });
+  };
 
   const handleScheduleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!scheduleDate || !onScheduleFinish) return;
+    const cleanHasil = hasilCoaching.trim();
+    const cleanTindak = tindakLanjut.trim();
+    if (cleanHasil.length < 10) {
+      setHasilError(
+        `Ringkasan hasil ${sessionCategory} wajib diisi minimal 10 karakter.`,
+      );
+      return;
+    }
+    if (cleanTindak.length < 5) {
+      setHasilError("Rencana tindak lanjut wajib diisi (minimal 5 karakter).");
+      return;
+    }
+    setHasilError(null);
     onScheduleFinish({
       date: scheduleDate,
       time: scheduleTime || "16:00",
       note: scheduleNote.trim(),
+      hasil: {
+        hasil_coaching: cleanHasil,
+        hasil_tindak_lanjut: cleanTindak,
+        hasil_dampak_kinerja: dampakKinerja.trim(),
+      },
     });
   };
 
@@ -72,17 +144,17 @@ export function FinishSessionModal({
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         >
-          <div className="fixed inset-0" onClick={onClose} />
+          <div className="fixed inset-0" onClick={isSubmitting ? undefined : onClose} />
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ type: "spring", stiffness: 400, damping: 28 }}
-            className="relative z-10 bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200"
+            className="relative z-10 bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200"
           >
             {/* Mode Switcher (jika opsi penjadwalan tersedia) */}
             {onScheduleFinish && (
-              <div className="px-6 pt-5 pb-0">
+              <div className="px-6 pt-5 pb-0 shrink-0">
                 <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200">
                   <button
                     type="button"
@@ -94,7 +166,7 @@ export function FinishSessionModal({
                     }`}
                   >
                     <CheckCircle2 className="size-3.5" strokeWidth={2.2} />
-                    <span>Selesaikan Sekarang</span>
+                    <span>Selesaikan &amp; Lengkapi Hasil</span>
                   </button>
                   <button
                     type="button"
@@ -113,27 +185,95 @@ export function FinishSessionModal({
             )}
 
             {mode === "now" ? (
-              <>
-                <div className="p-6 text-center">
-                  <div className="size-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-                    <CheckCircle2 className="size-6" strokeWidth={2} />
+              <form
+                onSubmit={handleFinishNowSubmit}
+                className="flex flex-col overflow-hidden flex-1"
+              >
+                <div className="p-6 overflow-y-auto space-y-4">
+                  <div className="flex items-start gap-3">
+                    <div className="size-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="size-5" strokeWidth={2} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-[#0f172a] text-base leading-tight">
+                        {initialHasil?.trim()
+                          ? `Perbarui Hasil & Selesaikan Sesi ${sessionCategory}`
+                          : `Selesaikan Sesi & Lengkapi Hasil ${sessionCategory}`}
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                        Sebagai <strong>{practitionerRole}</strong>, lengkapi
+                        hasil sesi di bawah agar langsung diteruskan ke{" "}
+                        <strong>{verifikatorName}</strong> untuk verifikasi dan
+                        penerbitan sertifikat.
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="font-bold text-[#0f172a] text-lg">
-                    Tandai Sesi Selesai &amp; Minta Hasil Peserta?
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-                    Sebagai <strong>{practitionerRole}</strong>, Anda menandai
-                    bahwa seluruh rangkaian pertemuan pada sesi ini telah
-                    selesai dilaksanakan. Setelah ini,{" "}
-                    <strong>Peserta diharuskan mengisi Hasil Coaching</strong>{" "}
-                    yang kemudian otomatis diteruskan ke{" "}
-                    <strong>{verifikatorName}</strong> untuk ditinjau,
-                    disetujui, dan diterbitkan <strong>sertifikat</strong>{" "}
-                    resminya.
-                  </p>
+
+                  {hasilError && (
+                    <div className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                      {hasilError}
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    <div>
+                      <label
+                        htmlFor="finish-hasil-coaching"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Ringkasan Hasil &amp; Capaian {sessionCategory}{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        id="finish-hasil-coaching"
+                        rows={3}
+                        required
+                        value={hasilCoaching}
+                        onChange={(e) => setHasilCoaching(e.target.value)}
+                        placeholder={`Tuliskan ringkasan capaian utama dari sesi ${sessionCategory} ini...`}
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="finish-tindak-lanjut"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Rencana Tindak Lanjut{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        id="finish-tindak-lanjut"
+                        rows={2}
+                        required
+                        value={tindakLanjut}
+                        onChange={(e) => setTindakLanjut(e.target.value)}
+                        placeholder="Langkah konkret yang akan diterapkan peserta pasca sesi..."
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="finish-dampak-kinerja"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Dampak terhadap Kinerja (Opsional)
+                      </label>
+                      <textarea
+                        id="finish-dampak-kinerja"
+                        rows={2}
+                        value={dampakKinerja}
+                        onChange={(e) => setDampakKinerja(e.target.value)}
+                        placeholder="Manfaat yang diharapkan terhadap kinerja individu/unit kerja..."
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={isSubmitting}
@@ -143,36 +283,49 @@ export function FinishSessionModal({
                     Kembali
                   </button>
                   <button
-                    type="button"
+                    type="submit"
                     disabled={isSubmitting}
-                    onClick={onConfirm}
-                    className="h-9 px-4 rounded-lg bg-[#0a2540] text-white text-xs font-semibold hover:bg-[#13396b] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    className="h-9 px-4 rounded-lg bg-[#067647] text-white text-xs font-semibold hover:bg-[#05603a] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-xs"
                   >
                     {isSubmitting && (
                       <Loader2 className="size-3.5 animate-spin" />
                     )}
-                    <span>Ya, Tandai Sesi Selesai</span>
+                    <span>
+                      {initialHasil?.trim()
+                        ? "Perbarui Hasil & Ajukan Verifikasi"
+                        : "Simpan Hasil & Selesaikan Sesi"}
+                    </span>
                   </button>
                 </div>
-              </>
+              </form>
             ) : (
-              <form onSubmit={handleScheduleSubmit}>
-                <div className="p-6">
-                  <div className="flex items-center gap-3 mb-4">
+              <form
+                onSubmit={handleScheduleSubmit}
+                className="flex flex-col overflow-hidden flex-1"
+              >
+                <div className="p-6 overflow-y-auto space-y-4">
+                  <div className="flex items-center gap-3">
                     <div className="size-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
                       <CalendarClock className="size-5" strokeWidth={2} />
                     </div>
                     <div>
                       <h3 className="font-bold text-[#0f172a] text-base leading-tight">
-                        Jadwalkan Penyelesaian Sesi
+                        Jadwalkan Penyelesaian &amp; Lengkapi Hasil
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Tentukan rencana tanggal penutupan sesi bersama peserta.
+                        Tentukan rencana penutupan sesi sekaligus lengkapi hasil{" "}
+                        {sessionCategory}.
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-3.5">
+                  {hasilError && (
+                    <div className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                      {hasilError}
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label
@@ -210,6 +363,61 @@ export function FinishSessionModal({
 
                     <div>
                       <label
+                        htmlFor="schedule-hasil-coaching"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Ringkasan Hasil &amp; Capaian {sessionCategory}{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        id="schedule-hasil-coaching"
+                        rows={3}
+                        required
+                        value={hasilCoaching}
+                        onChange={(e) => setHasilCoaching(e.target.value)}
+                        placeholder={`Tuliskan ringkasan capaian utama dari sesi ${sessionCategory} ini...`}
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="schedule-tindak-lanjut"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Rencana Tindak Lanjut{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        id="schedule-tindak-lanjut"
+                        rows={2}
+                        required
+                        value={tindakLanjut}
+                        onChange={(e) => setTindakLanjut(e.target.value)}
+                        placeholder="Langkah konkret yang akan diterapkan peserta pasca sesi..."
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="schedule-dampak-kinerja"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Dampak terhadap Kinerja (Opsional)
+                      </label>
+                      <textarea
+                        id="schedule-dampak-kinerja"
+                        rows={2}
+                        value={dampakKinerja}
+                        onChange={(e) => setDampakKinerja(e.target.value)}
+                        placeholder="Manfaat yang diharapkan terhadap kinerja individu/unit kerja..."
+                        className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
                         htmlFor="schedule-finish-note"
                         className="block text-xs font-semibold text-slate-700 mb-1"
                       >
@@ -217,17 +425,17 @@ export function FinishSessionModal({
                       </label>
                       <textarea
                         id="schedule-finish-note"
-                        rows={3}
+                        rows={2}
                         value={scheduleNote}
                         onChange={(e) => setScheduleNote(e.target.value)}
-                        placeholder="Contoh: Review capaian akhir, evaluasi tindak lanjut, dan persiapan pengisian hasil sesi."
+                        placeholder="Contoh: Review capaian akhir dan evaluasi tindak lanjut."
                         className="w-full p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0a2540] resize-none"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={isSubmitting}
@@ -244,7 +452,7 @@ export function FinishSessionModal({
                     {isSubmitting && (
                       <Loader2 className="size-3.5 animate-spin" />
                     )}
-                    <span>Simpan Jadwal Penyelesaian</span>
+                    <span>Simpan Jadwal &amp; Hasil Sesi</span>
                   </button>
                 </div>
               </form>
