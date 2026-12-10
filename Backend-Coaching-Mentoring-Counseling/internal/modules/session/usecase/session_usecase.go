@@ -2318,6 +2318,9 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 		authNIP := strings.TrimSpace(currentUser.NIP)
 		authEmail := strings.TrimSpace(currentUser.Email)
 
+		isPractitioner := (session.PractitionerID != uuid.Nil && session.PractitionerID == currentUserID) ||
+			(session.Practitioner != nil && authNIP != "" && strings.EqualFold(strings.TrimSpace(session.Practitioner.NIP), authNIP))
+
 		var matchedPeserta *sessiondomain.SessionPeserta
 		for i := range session.PesertaList {
 			p := &session.PesertaList[i]
@@ -2331,7 +2334,34 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 			}
 		}
 
-		if matchedPeserta != nil {
+		isModerator := matchedPeserta != nil && strings.EqualFold(strings.TrimSpace(matchedPeserta.RoleInSession), "moderator")
+
+		if isPractitioner {
+			// Coach / Mentor / Consultant dapat menambahkan & melengkapi laporan pertemuan peserta sesi
+			filledByPractitioner = true
+			if err := resolveTargetPeserta(strings.TrimSpace(input.NIP), input.Nama); err != nil {
+				return nil, err
+			}
+		} else if isModerator {
+			// Moderator dapat mengisi laporan sendiri maupun membantu peserta sesi lainnya
+			requestedNIP := strings.TrimSpace(input.NIP)
+			if requestedNIP != "" {
+				if err := resolveTargetPeserta(requestedNIP, input.Nama); err != nil {
+					return nil, err
+				}
+			} else {
+				resolvedNIP = strings.TrimSpace(matchedPeserta.NIP)
+				if resolvedNIP == "" {
+					resolvedNIP = authNIP
+				}
+				resolvedNama = strings.TrimSpace(matchedPeserta.Nama)
+				if resolvedNama == "" {
+					resolvedNama = strings.TrimSpace(currentUser.FullName)
+				}
+				idCopy := matchedPeserta.ID
+				resolvedPesertaID = &idCopy
+			}
+		} else if matchedPeserta != nil {
 			resolvedNIP = strings.TrimSpace(matchedPeserta.NIP)
 			if resolvedNIP == "" {
 				resolvedNIP = authNIP
@@ -2342,11 +2372,17 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 			}
 			idCopy := matchedPeserta.ID
 			resolvedPesertaID = &idCopy
+
+			// Tolak jika peserta biasa mencoba mengisi atau menimpa laporan milik peserta lain (NIP berbeda)
+			requestedNIP := strings.TrimSpace(input.NIP)
+			if requestedNIP != "" && resolvedNIP != "" && !strings.EqualFold(requestedNIP, resolvedNIP) {
+				return nil, fmt.Errorf("%w: setiap peserta tidak dapat mengisi laporan pertemuan milik orang lain", sharederrors.ErrForbidden)
+			}
 		} else if len(session.PesertaList) == 0 {
 			isClient := session.ClientID == currentUserID ||
 				(session.Client != nil && authNIP != "" && strings.EqualFold(strings.TrimSpace(session.Client.NIP), authNIP))
 			if !isClient {
-				return nil, fmt.Errorf("%w: hanya peserta terdaftar pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden)
+				return nil, fmt.Errorf("%w: hanya peserta terdaftar, %s, atau Moderator pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
 			}
 			resolvedNIP = authNIP
 			if resolvedNIP == "" && session.Client != nil {
@@ -2356,14 +2392,13 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 			if resolvedNama == "" && session.Client != nil {
 				resolvedNama = strings.TrimSpace(session.Client.FullName)
 			}
-		} else {
-			return nil, fmt.Errorf("%w: hanya peserta terdaftar pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden)
-		}
 
-		// Tolak jika peserta mencoba mengisi atau menimpa laporan milik peserta lain (NIP berbeda)
-		requestedNIP := strings.TrimSpace(input.NIP)
-		if requestedNIP != "" && resolvedNIP != "" && !strings.EqualFold(requestedNIP, resolvedNIP) {
-			return nil, fmt.Errorf("%w: setiap peserta tidak dapat mengisi laporan pertemuan milik orang lain", sharederrors.ErrForbidden)
+			requestedNIP := strings.TrimSpace(input.NIP)
+			if requestedNIP != "" && resolvedNIP != "" && !strings.EqualFold(requestedNIP, resolvedNIP) {
+				return nil, fmt.Errorf("%w: setiap peserta tidak dapat mengisi laporan pertemuan milik orang lain", sharederrors.ErrForbidden)
+			}
+		} else {
+			return nil, fmt.Errorf("%w: hanya peserta terdaftar, %s, atau Moderator pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
 		}
 	}
 

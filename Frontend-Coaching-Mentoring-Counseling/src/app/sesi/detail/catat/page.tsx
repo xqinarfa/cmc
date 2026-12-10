@@ -54,6 +54,7 @@ function CatatPertemuanContent() {
   } | null>(null);
   const [isParticipant, setIsParticipant] = useState<boolean>(true);
   const [isPractitionerUser, setIsPractitionerUser] = useState<boolean>(false);
+  const [isModeratorUser, setIsModeratorUser] = useState<boolean>(false);
 
   // Logged in user from localStorage & API
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(null);
@@ -213,7 +214,36 @@ function CatatPertemuanContent() {
             return false;
           });
 
-          if (matchedPeserta) {
+          const activeIsModerator = Boolean(
+            matchedPeserta &&
+              (matchedPeserta.role_in_session || "").trim().toLowerCase() ===
+                "moderator",
+          );
+          setIsModeratorUser(activeIsModerator);
+
+          const canPickAnyParticipant =
+            activeIsAdmin || activeIsPractitioner || activeIsModerator;
+          const targetNipLower = (paramTargetNip || "").trim().toLowerCase();
+
+          if (canPickAnyParticipant && targetNipLower) {
+            const pickedByParam = pesertas.find(
+              (p) => p.nip && p.nip.trim().toLowerCase() === targetNipLower,
+            );
+            if (pickedByParam) {
+              resolvedParticipant = {
+                id: pickedByParam.id,
+                nip: pickedByParam.nip.trim(),
+                nama: pickedByParam.nama,
+                role_in_session: pickedByParam.role_in_session || "utama",
+                jabatan: pickedByParam.jabatan,
+                unit_kerja: pickedByParam.unit_kerja,
+                current_jp: pickedByParam.current_jp,
+                target_jp: pickedByParam.target_jp,
+              };
+            }
+          }
+
+          if (!resolvedParticipant && matchedPeserta) {
             resolvedParticipant = {
               id: matchedPeserta.id,
               nip: (matchedPeserta.nip || activeUser?.nip || "").trim(),
@@ -225,7 +255,11 @@ function CatatPertemuanContent() {
               current_jp: matchedPeserta.current_jp,
               target_jp: matchedPeserta.target_jp,
             };
-          } else if (pesertas.length === 0 && activeSession.client) {
+          } else if (
+            !resolvedParticipant &&
+            pesertas.length === 0 &&
+            activeSession.client
+          ) {
             const clientNipLower = (activeSession.client.nip || "")
               .trim()
               .toLowerCase();
@@ -253,15 +287,8 @@ function CatatPertemuanContent() {
             }
           }
 
-          if (!resolvedParticipant && activeIsAdmin) {
-            const targetNipLower = (paramTargetNip || "").trim().toLowerCase();
-            const picked =
-              (targetNipLower
-                ? pesertas.find(
-                    (p) =>
-                      p.nip && p.nip.trim().toLowerCase() === targetNipLower,
-                  )
-                : undefined) || pesertas[0];
+          if (!resolvedParticipant && canPickAnyParticipant) {
+            const picked = pesertas[0];
 
             if (picked) {
               resolvedParticipant = {
@@ -459,10 +486,14 @@ function CatatPertemuanContent() {
     router.push(`/sesi/detail/${targetSessionId}`);
   };
 
+  const canSelectParticipant =
+    isAdmin || isPractitionerUser || isModeratorUser;
+  const canFillReport = isParticipant || canSelectParticipant;
+
   const handleNextStep = async () => {
-    if ((!isPractitionerUser && !isAdmin) || !currentParticipant) {
+    if (!canFillReport || !currentParticipant) {
       showToast(
-        `Akses Ditolak: Form pertemuan diisi oleh ${practitionerRole} pada sesi ini (atau Admin).`,
+        `Akses Ditolak: Form pertemuan hanya dapat diisi oleh Peserta Sesi, ${practitionerRole}, Moderator, atau Admin.`,
       );
       return;
     }
@@ -519,9 +550,9 @@ function CatatPertemuanContent() {
       return;
     }
 
-    if ((!isPractitionerUser && !isAdmin) || !currentParticipant) {
+    if (!canFillReport || !currentParticipant) {
       showToast(
-        `Akses Ditolak: Form catatan pertemuan diisi oleh ${practitionerRole} pada sesi ini (atau Admin).`,
+        `Akses Ditolak: Form catatan pertemuan hanya dapat diisi oleh Peserta Sesi, ${practitionerRole}, Moderator, atau Admin.`,
       );
       return;
     }
@@ -686,7 +717,7 @@ function CatatPertemuanContent() {
   }
 
   const handleAdminSelectParticipant = (nip: string) => {
-    if ((!isAdmin && !isPractitionerUser) || !session) return;
+    if (!canSelectParticipant || !session) return;
     const found = (session.peserta_list || []).find(
       (p) => p.nip && p.nip.trim().toLowerCase() === nip.trim().toLowerCase(),
     );
@@ -787,14 +818,14 @@ function CatatPertemuanContent() {
                   </div>
                   <div className="flex flex-col gap-1 flex-1">
                     <h4 className="font-bold text-sm text-amber-950">
-                      Form Pertemuan Khusus Peserta Sesi
+                      Akses Form Pertemuan Terbatas
                     </h4>
                     <p className="text-xs text-amber-900 leading-relaxed">
                       <strong>
                         Form catatan pertemuan (+2 JP) hanya dapat diisi oleh
-                        peserta terdaftar pada sesi ini
-                      </strong>{" "}
-                      (bukan {practitionerRole} maupun Verifikator).
+                        peserta terdaftar, {practitionerRole}, Moderator, atau
+                        Admin pada sesi ini.
+                      </strong>
                     </p>
                     <p className="text-[11.5px] text-amber-800">
                       Anda saat ini masuk sebagai{" "}
@@ -841,10 +872,17 @@ function CatatPertemuanContent() {
                     </div>
                   </div>
 
-                  {isAdmin ? (
+                  {canSelectParticipant ? (
                     <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                      <span className="text-[11px] font-semibold text-[#0a2540] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                        {isAdmin
+                          ? "Mode Admin"
+                          : isPractitionerUser
+                            ? `Mengisi sebagai ${practitionerRole}`
+                            : "Moderator — Bantu Peserta"}
+                      </span>
                       {session?.peserta_list &&
-                        session.peserta_list.length > 1 && (
+                        session.peserta_list.length > 0 && (
                           <select
                             aria-label="Pilih peserta untuk catatan pertemuan"
                             value={selectedParticipantNip}
@@ -995,25 +1033,24 @@ function CatatPertemuanContent() {
                     <motion.button
                       type="button"
                       whileHover={
-                        !isParticipant || isSessionCompleted
+                        !canFillReport || (isSessionCompleted && !isAdmin)
                           ? undefined
                           : { scale: 1.02 }
                       }
                       whileTap={
-                        (!isParticipant && !isAdmin) ||
-                        (isSessionCompleted && !isAdmin)
+                        !canFillReport || (isSessionCompleted && !isAdmin)
                           ? undefined
                           : { scale: 0.97 }
                       }
                       onClick={handleNextStep}
                       disabled={
                         isSubmitting ||
-                        (!isParticipant && !isAdmin) ||
+                        !canFillReport ||
                         (isSessionCompleted && !isAdmin)
                       }
                       title={
-                        !isParticipant && !isAdmin
-                          ? "Hanya peserta terdaftar yang dapat menyimpan catatan"
+                        !canFillReport
+                          ? `Hanya peserta terdaftar, ${practitionerRole}, Moderator, atau Admin yang dapat menyimpan catatan`
                           : isSessionCompleted && !isAdmin
                             ? "Sesi ini sudah selesai sehingga tidak dapat menambah catatan baru"
                             : undefined
