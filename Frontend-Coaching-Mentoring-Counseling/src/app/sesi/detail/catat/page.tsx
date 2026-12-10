@@ -216,8 +216,9 @@ function CatatPertemuanContent() {
 
           const activeIsModerator = Boolean(
             matchedPeserta &&
-              (matchedPeserta.role_in_session || "").trim().toLowerCase() ===
-                "moderator",
+              (matchedPeserta.is_moderator ||
+                (matchedPeserta.role_in_session || "").trim().toLowerCase() ===
+                  "moderator"),
           );
           setIsModeratorUser(activeIsModerator);
 

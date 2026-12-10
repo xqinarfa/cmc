@@ -2334,7 +2334,7 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 			}
 		}
 
-		isModerator := matchedPeserta != nil && strings.EqualFold(strings.TrimSpace(matchedPeserta.RoleInSession), "moderator")
+		isModerator := matchedPeserta != nil && (matchedPeserta.IsModerator || strings.EqualFold(strings.TrimSpace(matchedPeserta.RoleInSession), "moderator"))
 
 		if isPractitioner {
 			// Coach / Mentor / Consultant dapat menambahkan & melengkapi laporan pertemuan peserta sesi

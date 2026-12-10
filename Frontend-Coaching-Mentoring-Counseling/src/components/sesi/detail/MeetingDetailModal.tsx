@@ -10,6 +10,8 @@ interface MeetingDetailModalProps {
   onClose: () => void;
   sessionId?: string;
   isParticipant?: boolean;
+  isPractitioner?: boolean;
+  isSessionModerator?: boolean;
   isAdmin?: boolean;
   currentUserNip?: string;
   canEditMeeting?: boolean;
@@ -21,6 +23,8 @@ export function MeetingDetailModal({
   onClose,
   sessionId,
   isParticipant = false,
+  isPractitioner = false,
+  isSessionModerator = false,
   isAdmin = false,
   currentUserNip,
   canEditMeeting = true,
@@ -46,6 +50,8 @@ export function MeetingDetailModal({
       currentUserNip &&
       normalizeNip(activeParticipant.nip) === normalizeNip(currentUserNip),
   );
+  const canAssistOthers =
+    isAdmin || ((isPractitioner || isSessionModerator) && canEditMeeting);
 
   const currentTopicSummary = activeParticipant
     ? activeParticipant.pembahasan || activeParticipant.tujuan
@@ -173,13 +179,13 @@ export function MeetingDetailModal({
                   <p>
                     <strong>{activeParticipant.nama}</strong> belum menambahkan catatan pelaksanaan untuk Pertemuan #{meeting.number}.
                   </p>
-                  {(isOwnParticipantTab && canEditMeeting) || isAdmin ? (
+                  {(isOwnParticipantTab && canEditMeeting) || canAssistOthers ? (
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
                         const targetParam =
-                          isAdmin && activeParticipant?.nip
+                          canAssistOthers && activeParticipant?.nip
                             ? `&targetNip=${encodeURIComponent(activeParticipant.nip)}`
                             : "";
                         router.push(
@@ -190,8 +196,8 @@ export function MeetingDetailModal({
                       }}
                       className="self-start px-3 py-1.5 rounded-md bg-[#0a2540] text-white font-semibold text-xs hover:bg-[#13396b] cursor-pointer"
                     >
-                      {isAdmin && !isOwnParticipantTab
-                        ? `Edit Laporan ${activeParticipant.nama.split(" ")[0]} (Admin)`
+                      {canAssistOthers && !isOwnParticipantTab
+                        ? `+ Isi Laporan ${activeParticipant.nama.split(" ")[0]}`
                         : "+ Isi Catatan Anda"}
                     </button>
                   ) : (
@@ -301,14 +307,14 @@ export function MeetingDetailModal({
                   </button>
                 ))}
 
-              {((isParticipant && canEditMeeting) || isAdmin) && (
+              {((isParticipant && canEditMeeting) || canAssistOthers) && (
                 <button
                   type="button"
                   onClick={() => {
                     setConfirmDelete(false);
                     onClose();
                     const targetParam =
-                      isAdmin && activeParticipant?.nip
+                      canAssistOthers && activeParticipant?.nip
                         ? `&targetNip=${encodeURIComponent(activeParticipant.nip)}`
                         : "";
                     router.push(
@@ -319,10 +325,10 @@ export function MeetingDetailModal({
                   }}
                   className="h-9 px-4 rounded-lg bg-[#0a2540] text-white text-xs font-semibold hover:bg-[#13396b] cursor-pointer"
                 >
-                  {isAdmin
+                  {canAssistOthers
                     ? activeParticipant
-                      ? `Edit Laporan ${activeParticipant.nama.split(" ")[0]} (Admin)`
-                      : "Edit Laporan Peserta (Admin)"
+                      ? `Isi / Edit Laporan ${activeParticipant.nama.split(" ")[0]}`
+                      : "Isi / Edit Laporan Peserta"
                     : hasMultipleParticipants
                       ? "Isi / Ubah Laporan Anda"
                       : meeting.currentUserCompleted

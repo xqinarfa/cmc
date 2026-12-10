@@ -2034,6 +2034,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
           onClose={() => setSelectedMeetingDetail(null)}
           sessionId={sessionId}
           isParticipant={isParticipant}
+          isPractitioner={isPractitioner}
+          isSessionModerator={isSessionModerator}
           isAdmin={isAdmin}
           currentUserNip={currentUser?.nip}
           canEditMeeting={isSessionEditable}

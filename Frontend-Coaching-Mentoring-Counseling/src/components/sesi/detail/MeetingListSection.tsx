@@ -86,8 +86,10 @@ export default function MeetingListSection({
     !isDeclinedByPractitioner &&
     !isPendingApproval &&
     !isCancelledSession;
-  // Form pertemuan hanya dapat diisi oleh Peserta terdaftar pada sesi ini
-  const canFillReport = isParticipant && canAddMeeting;
+  // Form pertemuan dapat diisi oleh Peserta terdaftar, Coach/Mentor/Consultant, Moderator, atau Admin
+  const canFillReport =
+    (isParticipant || isPractitioner || isSessionModerator || isAdmin) &&
+    canAddMeeting;
   const canCreateSchedule = canScheduleMeeting && canAddMeeting;
   const nextReportableMeeting =
     meetings.find((m) => m.status !== "lengkap") ||
@@ -626,11 +628,15 @@ export default function MeetingListSection({
                         </span>
                       </motion.button>
 
-                      {!isParticipant && !isAdmin && canAddMeeting && (
-                        <span className="text-[11.5px] text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
-                          Diisi oleh peserta sesi
-                        </span>
-                      )}
+                      {!isParticipant &&
+                        !isPractitioner &&
+                        !isSessionModerator &&
+                        !isAdmin &&
+                        canAddMeeting && (
+                          <span className="text-[11.5px] text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+                            Diisi oleh peserta sesi
+                          </span>
+                        )}
                     </>
                   )}
 
