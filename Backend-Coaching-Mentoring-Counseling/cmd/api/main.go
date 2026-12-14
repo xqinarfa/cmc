@@ -17,6 +17,9 @@ import (
 	authgrpc "github.com/kalanara/cmc-backend/internal/modules/auth/delivery/grpc"
 	authrepo "github.com/kalanara/cmc-backend/internal/modules/auth/repository"
 	authusecase "github.com/kalanara/cmc-backend/internal/modules/auth/usecase"
+	bannerdelivery "github.com/kalanara/cmc-backend/internal/modules/banner/delivery/http"
+	bannerrepo "github.com/kalanara/cmc-backend/internal/modules/banner/repository"
+	bannerusecase "github.com/kalanara/cmc-backend/internal/modules/banner/usecase"
 	healthdelivery "github.com/kalanara/cmc-backend/internal/modules/health/delivery/http"
 	satkerdelivery "github.com/kalanara/cmc-backend/internal/modules/satuan_kerja/delivery/http"
 	satkerrepo "github.com/kalanara/cmc-backend/internal/modules/satuan_kerja/repository"
@@ -195,10 +198,18 @@ func main() {
 	sessionHandler.SetChatNATS(natsClient)
 	sessionHandler.SetNotificationNATS(natsClient)
 
-	// 14. Module: Health
+	// 14. Module: Master Banner (Hero & Carousel)
+	bannerRepository := bannerrepo.NewBannerRepository(db)
+	if bannerSchemaErr := bannerRepository.EnsureSchema(context.Background()); bannerSchemaErr != nil {
+		appLogger.Warn("Failed to ensure hero_banner_configs schema", "error", bannerSchemaErr)
+	}
+	bannerUsecaseInstance := bannerusecase.NewBannerUsecase(bannerRepository)
+	bannerHandler := bannerdelivery.NewBannerHandler(bannerUsecaseInstance)
+
+	// 15. Module: Health
 	healthHandler := healthdelivery.NewHealthHandler(db, redisClient, natsClient, minioClient)
 
-	// 15. Mount Application HTTP Router
+	// 16. Mount Application HTTP Router
 	router := apphttp.SetupRouter(&apphttp.RouterConfig{
 		Config:             cfg,
 		JWTService:         jwtService,
@@ -211,6 +222,7 @@ func main() {
 		SatuanKerjaHandler:  satkerHandler,
 		UnitKerjaHandler:    unitKerjaHandler,
 		SubUnitKerjaHandler: subUnitKerjaHandler,
+		BannerHandler:       bannerHandler,
 	})
 
 	httpServer := &http.Server{

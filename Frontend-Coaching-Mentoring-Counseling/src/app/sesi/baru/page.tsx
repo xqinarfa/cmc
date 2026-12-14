@@ -622,9 +622,13 @@ export default function CatatSesiBaruPage() {
           : jenisKegiatan === "counseling"
             ? "Consultant"
             : "Coach";
-      showToast(
-        `Sesi berhasil diajukan! Menunggu verifikasi dari ${practitionerRoleLabel} sebelum sesi dapat berlangsung.`,
-      );
+      if (session.status === "confirmed") {
+        showToast("Sesi berhasil dibuat dan langsung berlangsung!");
+      } else {
+        showToast(
+          `Sesi berhasil diajukan! Menunggu verifikasi dari ${practitionerRoleLabel} sebelum sesi dapat berlangsung.`,
+        );
+      }
     } catch (err) {
       showToast(
         err instanceof Error

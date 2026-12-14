@@ -568,25 +568,43 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 		atasanJabatan = client.AtasanLangsungJabatan
 	}
 
+	createdByAssignedPractitioner := client.ID == practitioner.ID ||
+		(strings.TrimSpace(client.NIP) != "" && strings.EqualFold(strings.TrimSpace(client.NIP), strings.TrimSpace(practitioner.NIP)))
+
+	initialStatus := sessiondomain.StatusAwaitingPractitioner
+	var practitionerDecision string
+	var practitionerDecidedAt *time.Time
+	var practitionerDecidedBy string
+	if createdByAssignedPractitioner {
+		now := time.Now().UTC()
+		initialStatus = sessiondomain.StatusConfirmed
+		practitionerDecision = "accepted"
+		practitionerDecidedAt = &now
+		practitionerDecidedBy = practitioner.FullName
+	}
+
 	session := &sessiondomain.Session{
-		ID:              uuid.New(),
-		ClientID:        actualClientID,
-		PractitionerID:  practitioner.ID,
-		Type:            input.Type,
-		Status:          sessiondomain.StatusAwaitingPractitioner, // Menunggu verifikasi Coach / Mentor / Consultant sebelum sesi dapat berlangsung
-		Title:           input.Title,
-		Topic:           topic,
-		Objective:       input.Objective,
-		SessionFormat:   sessionFormat,
-		Token:           generateToken(),
-		CurrentJP:       0,
-		TargetJP:        6,
-		Notes:           notes,
-		AtasanNIP:       atasanNIP,
-		AtasanNama:      atasanNama,
-		AtasanJabatan:   atasanJabatan,
-		ScheduledAt:     scheduledAt,
-		DurationMinutes: duration,
+		ID:                    uuid.New(),
+		ClientID:              actualClientID,
+		PractitionerID:        practitioner.ID,
+		Type:                  input.Type,
+		Status:                initialStatus,
+		Title:                 input.Title,
+		Topic:                 topic,
+		Objective:             input.Objective,
+		SessionFormat:         sessionFormat,
+		Token:                 generateToken(),
+		CurrentJP:             0,
+		TargetJP:              6,
+		Notes:                 notes,
+		PractitionerDecision:  practitionerDecision,
+		PractitionerDecidedAt: practitionerDecidedAt,
+		PractitionerDecidedBy: practitionerDecidedBy,
+		AtasanNIP:             atasanNIP,
+		AtasanNama:            atasanNama,
+		AtasanJabatan:         atasanJabatan,
+		ScheduledAt:           scheduledAt,
+		DurationMinutes:       duration,
 	}
 
 	if err := u.sessionRepo.Create(ctx, session); err != nil {
@@ -663,7 +681,34 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 		createActorRoleOverride = assignerRoleLabel
 	}
 
-	// Record activity log: Pembuatan Sesi (menunggu verifikasi Coach / Mentor / Consultant)
+	verifikatorLabel := "Atasan Langsung"
+	if session.AtasanNama != "" {
+		verifikatorLabel = session.AtasanNama
+	}
+	createActTitle := fmt.Sprintf("Sesi %s Diajukan — Menunggu Verifikasi %s", sessionTypeLabel(session.Type), practitionerRoleLabel(session.Type))
+	createActDesc := fmt.Sprintf("Sesi \"%s\" (%s) diajukan kepada %s %s dengan %d peserta terdaftar dan Verifikator %s. Menunggu verifikasi kesediaan %s (diterima/ditolak dengan catatan) sebelum sesi dapat berlangsung.",
+		session.Title,
+		session.SessionFormat,
+		practitionerRoleLabel(session.Type),
+		practitioner.FullName,
+		len(session.PesertaList),
+		verifikatorLabel,
+		practitionerRoleLabel(session.Type),
+	)
+	if createdByAssignedPractitioner {
+		createActTitle = fmt.Sprintf("Sesi %s Dibuat %s & Langsung Berlangsung", sessionTypeLabel(session.Type), practitionerRoleLabel(session.Type))
+		createActDesc = fmt.Sprintf("Sesi \"%s\" (%s) dibuat langsung oleh %s %s dengan %d peserta terdaftar dan Verifikator %s. Sesi otomatis terkonfirmasi dan langsung berlangsung tanpa perlu persetujuan ulang %s.",
+			session.Title,
+			session.SessionFormat,
+			practitionerRoleLabel(session.Type),
+			practitioner.FullName,
+			len(session.PesertaList),
+			verifikatorLabel,
+			practitionerRoleLabel(session.Type),
+		)
+	}
+
+	// Record activity log: Pembuatan Sesi
 	u.recordActivity(
 		ctx,
 		session,
@@ -673,21 +718,8 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 		createActorRoleOverride,
 		sessiondomain.ActivityCatPembuatanSesi,
 		"session_created",
-		fmt.Sprintf("Sesi %s Diajukan — Menunggu Verifikasi %s", sessionTypeLabel(session.Type), practitionerRoleLabel(session.Type)),
-		fmt.Sprintf("Sesi \"%s\" (%s) diajukan kepada %s %s dengan %d peserta terdaftar dan Verifikator %s. Menunggu verifikasi kesediaan %s (diterima/ditolak dengan catatan) sebelum sesi dapat berlangsung.",
-			session.Title,
-			session.SessionFormat,
-			practitionerRoleLabel(session.Type),
-			practitioner.FullName,
-			len(session.PesertaList),
-			func() string {
-				if session.AtasanNama != "" {
-					return session.AtasanNama
-				}
-				return "Atasan Langsung"
-			}(),
-			practitionerRoleLabel(session.Type),
-		),
+		createActTitle,
+		createActDesc,
 		"session",
 		session.ID.String(),
 		session.Title,

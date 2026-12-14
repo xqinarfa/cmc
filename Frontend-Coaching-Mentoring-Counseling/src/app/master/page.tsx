@@ -7,8 +7,10 @@ import {
   ArrowRight,
   Building2,
   Check,
+  HelpCircle,
   History,
   Home,
+  Image as ImageIcon,
   Landmark,
   LayoutGrid,
   RefreshCw,
@@ -306,7 +308,7 @@ function MasterDashboardContent() {
               Modul Master Data
             </span>
             <span className="text-[12px] font-semibold text-[#0a2540] bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
-              <span>2</span>
+              <span>4</span>
             </span>
             <div className="flex-1 h-px bg-[#e2e6eb] min-w-[24px]" />
           </div>
@@ -405,6 +407,106 @@ function MasterDashboardContent() {
                       className="size-3.5 group-hover:translate-x-0.5 transition-transform"
                       strokeWidth={2.2}
                     />
+                  </Link>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Card 3: Master Pusat Bantuan */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.15, ease: "easeOut" }}
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_24px_rgba(15,23,42,0.07)] hover:border-emerald-400/70 transition-all duration-200 flex flex-col overflow-hidden"
+            >
+              <div className="p-5 flex-1 flex flex-col justify-between gap-5">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="size-10 rounded-[10px] bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                      <HelpCircle className="size-5" strokeWidth={2} />
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                      Panduan &amp; FAQ
+                    </span>
+                  </div>
+
+                  <div>
+                    <h2 className="text-[16px] font-bold text-[#0f172a] tracking-[-0.2px]">
+                      Master Pusat Bantuan
+                    </h2>
+                    <p className="text-[12px] text-[#64748b] mt-0.5 leading-relaxed">
+                      Kelola Alur Sistem, Panduan, Video Tutorial, dan FAQ.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Card Actions */}
+                <div className="pt-3.5 border-t border-[#e2e6eb] flex flex-col gap-2">
+                  <Link
+                    href="/master-bantuan"
+                    className="w-full h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
+                  >
+                    <span>Kelola Pusat Bantuan</span>
+                    <ArrowRight
+                      className="size-3.5 group-hover:translate-x-0.5 transition-transform"
+                      strokeWidth={2.2}
+                    />
+                  </Link>
+                  <Link
+                    href="/bantuan"
+                    className="w-full h-8 px-3 inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-[#475569] bg-slate-50 hover:bg-slate-100 border border-[#e2e6eb] rounded-[8px] transition-colors"
+                  >
+                    <span>Pratinjau Halaman Bantuan</span>
+                  </Link>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Card 4: Master Banner */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.2, ease: "easeOut" }}
+              className="group bg-white rounded-[14px] border border-[#e2e6eb] shadow-xs hover:shadow-[0px_10px_24px_rgba(15,23,42,0.07)] hover:border-indigo-400/70 transition-all duration-200 flex flex-col overflow-hidden"
+            >
+              <div className="p-5 flex-1 flex flex-col justify-between gap-5">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="size-10 rounded-[10px] bg-indigo-50 border border-indigo-200/80 flex items-center justify-center text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                      <ImageIcon className="size-5" strokeWidth={2} />
+                    </div>
+                    <span className="text-[11px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-full">
+                      Carousel Hero
+                    </span>
+                  </div>
+
+                  <div>
+                    <h2 className="text-[16px] font-bold text-[#0f172a] tracking-[-0.2px]">
+                      Master Banner
+                    </h2>
+                    <p className="text-[12px] text-[#64748b] mt-0.5 leading-relaxed">
+                      Kelola teks Hero dan carousel multi-gambar beranda.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Card Actions */}
+                <div className="pt-3.5 border-t border-[#e2e6eb] flex flex-col gap-2">
+                  <Link
+                    href="/master-banner"
+                    className="w-full h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-[#0a2244] hover:bg-[#13396b] rounded-[8px] shadow-2xs transition-colors"
+                  >
+                    <span>Kelola Master Banner</span>
+                    <ArrowRight
+                      className="size-3.5 group-hover:translate-x-0.5 transition-transform"
+                      strokeWidth={2.2}
+                    />
+                  </Link>
+                  <Link
+                    href="/"
+                    className="w-full h-8 px-3 inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-[#475569] bg-slate-50 hover:bg-slate-100 border border-[#e2e6eb] rounded-[8px] transition-colors"
+                  >
+                    <span>Lihat Beranda</span>
                   </Link>
                 </div>
               </div>

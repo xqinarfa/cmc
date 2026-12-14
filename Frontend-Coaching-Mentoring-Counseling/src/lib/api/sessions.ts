@@ -1,5 +1,7 @@
 // API Client untuk modul Sesi — menghubungkan ke backend Go REST API
 
+import { convertImageToWebp } from "@/lib/imageToWebp";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
 
@@ -884,8 +886,13 @@ export async function uploadSessionChatFile(
   kind: "media" | "document",
   caption?: string
 ): Promise<ApiSessionChatMessage> {
+  const optimizedFile = await convertImageToWebp(file, {
+    maxWidth: 1600,
+    maxHeight: 1600,
+    quality: 0.82,
+  });
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", optimizedFile);
   formData.append("kind", kind);
   if (caption && caption.trim()) {
     formData.append("content", caption.trim());

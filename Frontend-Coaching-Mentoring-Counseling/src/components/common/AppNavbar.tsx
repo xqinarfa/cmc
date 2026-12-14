@@ -588,18 +588,15 @@ export default function AppNavbar({
             {/* Isolated Real-Time WebSocket Notification Bell & Unread Popover */}
             <NavbarNotificationBell />
 
-            {/* Icon-Only Help Button (Opens System Timeline & FAQ Modal) */}
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setShowHelpModal(true)}
-              aria-label="Bantuan, Alur Sistem & FAQ"
-              title="Bantuan, Alur Sistem & FAQ"
+            {/* Icon-Only Help Button (Navigates to Dedicated Help Center Page) */}
+            <Link
+              href="/bantuan"
+              aria-label="Pusat Bantuan, Panduan & FAQ"
+              title="Pusat Bantuan, Panduan & FAQ"
               className="relative size-[34px] rounded-[6px] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer outline-none text-[#334155] hover:text-[#0a2540]"
             >
               <HelpCircle className="size-[17px]" />
-            </motion.button>
+            </Link>
 
             {/* User Profile Dropdown */}
             <div className="relative pl-[6px]" ref={profileMenuRef}>

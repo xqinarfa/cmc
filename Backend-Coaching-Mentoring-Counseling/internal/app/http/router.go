@@ -9,6 +9,7 @@ import (
 	"github.com/kalanara/cmc-backend/internal/config"
 	authdelivery "github.com/kalanara/cmc-backend/internal/modules/auth/delivery/http"
 	authdomain "github.com/kalanara/cmc-backend/internal/modules/auth/domain"
+	bannerdelivery "github.com/kalanara/cmc-backend/internal/modules/banner/delivery/http"
 	healthdelivery "github.com/kalanara/cmc-backend/internal/modules/health/delivery/http"
 	satkerdelivery "github.com/kalanara/cmc-backend/internal/modules/satuan_kerja/delivery/http"
 	sessiondelivery "github.com/kalanara/cmc-backend/internal/modules/session/delivery/http"
@@ -36,6 +37,7 @@ type RouterConfig struct {
 	SatuanKerjaHandler  *satkerdelivery.SatuanKerjaHandler
 	UnitKerjaHandler    *unitdelivery.UnitKerjaHandler
 	SubUnitKerjaHandler *subdelivery.SubUnitKerjaHandler
+	BannerHandler       *bannerdelivery.BannerHandler
 }
 
 func SetupRouter(cfg *RouterConfig) *gin.Engine {
@@ -86,8 +88,13 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 	// Swagger Documentation UI
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	// Uploaded practitioner certificates & static files
-	router.Static("/uploads", "./uploads")
+	// Uploaded banners, practitioner certificates, chat media & static files (immutable browser cache)
+	uploadsGroup := router.Group("/uploads")
+	uploadsGroup.Use(func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		c.Next()
+	})
+	uploadsGroup.Static("", "./uploads")
 
 	// Direct /auth alias routes (compatible with KMS API contract)
 	directAuthGroup := router.Group("/auth")
@@ -186,6 +193,11 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 			v1Group.GET("/practitioners/available", middleware.OptionalAuth(cfg.JWTService, cfg.BlacklistRepo), cfg.UserHandler.ListAvailablePractitioners)
 		}
 
+		// Module Master Banner (Public read for landing page hero)
+		if cfg.BannerHandler != nil {
+			v1Group.GET("/master/banner", cfg.BannerHandler.GetBanner)
+		}
+
 		// Real-Time WebSocket Endpoints (supports Authorization Bearer header or ?token= for browser WebSocket)
 		if cfg.SessionHandler != nil {
 			v1Group.GET("/sessions/:id/chat/ws", middleware.AuthOrQueryToken(cfg.JWTService, cfg.BlacklistRepo), cfg.SessionHandler.WebSocketChat)
@@ -231,6 +243,17 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 				notifGroup.POST("/:id/read", cfg.SessionHandler.MarkNotificationRead)
 				notifGroup.POST("/read-all", cfg.SessionHandler.MarkAllNotificationsRead)
 				notifGroup.GET("/activities", cfg.SessionHandler.ListUserActivities)
+			}
+
+			// Module Master Banner (Super Admin & Admin write/upload)
+			if cfg.BannerHandler != nil {
+				bannerAdminGroup := authenticated.Group("/master/banner")
+				bannerAdminGroup.Use(middleware.RequireRoles(userdomain.RoleSuperAdmin, userdomain.RoleAdmin))
+				{
+					bannerAdminGroup.PUT("", cfg.BannerHandler.UpdateBanner)
+					bannerAdminGroup.POST("/reset", cfg.BannerHandler.ResetBanner)
+					bannerAdminGroup.POST("/upload", cfg.BannerHandler.UploadBannerImage)
+				}
 			}
 
 			// Module Session

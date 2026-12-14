@@ -3,6 +3,8 @@
  * Terintegrasi langsung dengan Master Data Kepegawaian Kementerian Perhubungan RI
  */
 
+import { convertImageToWebp } from "@/lib/imageToWebp";
+
 export interface SIKPegawai {
   nip: string;
   nama: string;
@@ -826,10 +828,15 @@ export async function uploadPractitionerCertificate(
   data?: PractitionerCertificate;
 }> {
   try {
+    const optimizedFile = await convertImageToWebp(params.file, {
+      maxWidth: 1800,
+      maxHeight: 1800,
+      quality: 0.85,
+    });
     const formData = new FormData();
     formData.append("title", params.title.trim());
     formData.append("description", params.description.trim());
-    formData.append("file", params.file);
+    formData.append("file", optimizedFile);
 
     const res = await fetch(
       getApiUrl(`/sik/pegawai/${encodeURIComponent(nip)}/certificates`),
