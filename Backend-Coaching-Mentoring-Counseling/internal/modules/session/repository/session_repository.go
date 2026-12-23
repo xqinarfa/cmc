@@ -843,18 +843,36 @@ func (r *SessionRepository) AddPertemuan(ctx context.Context, pertemuan *session
 		return err
 	}
 
-	// Also mirror to meetings table for compatibility
-	meeting := sessiondomain.Meeting{
-		ID:            pertemuan.ID,
-		SessionID:     pertemuan.SessionID,
-		MeetingNumber: pertemuan.MeetingNumber,
-		Title:         pertemuan.Title,
-		ScheduledDate: pertemuan.ScheduledDate,
-		MeetingType:   pertemuan.MeetingType,
-		Location:      pertemuan.Location,
-		Status:        pertemuan.Status,
+	// Also mirror to meetings table for compatibility without wiping jp_collected
+	var existingMeeting sessiondomain.Meeting
+	if errFind := r.db.GormDB.WithContext(ctxTimeout).
+		Where("id = ?", pertemuan.ID).
+		First(&existingMeeting).Error; errFind == nil {
+		_ = r.db.GormDB.WithContext(ctxTimeout).
+			Model(&sessiondomain.Meeting{}).
+			Where("id = ?", pertemuan.ID).
+			Updates(map[string]interface{}{
+				"meeting_number": pertemuan.MeetingNumber,
+				"title":          pertemuan.Title,
+				"scheduled_date": pertemuan.ScheduledDate,
+				"meeting_type":   pertemuan.MeetingType,
+				"location":       pertemuan.Location,
+				"status":         pertemuan.Status,
+			})
+	} else {
+		meeting := sessiondomain.Meeting{
+			ID:            pertemuan.ID,
+			SessionID:     pertemuan.SessionID,
+			MeetingNumber: pertemuan.MeetingNumber,
+			Title:         pertemuan.Title,
+			ScheduledDate: pertemuan.ScheduledDate,
+			MeetingType:   pertemuan.MeetingType,
+			Location:      pertemuan.Location,
+			JPCollected:   sessiondomain.JPPerMeeting,
+			Status:        pertemuan.Status,
+		}
+		_ = r.db.GormDB.WithContext(ctxTimeout).Create(&meeting)
 	}
-	_ = r.db.GormDB.WithContext(ctxTimeout).Save(&meeting)
 
 	return nil
 }
@@ -867,18 +885,32 @@ func (r *SessionRepository) UpdatePertemuan(ctx context.Context, pertemuan *sess
 		return err
 	}
 
-	// Also mirror to meetings table
-	meeting := sessiondomain.Meeting{
-		ID:            pertemuan.ID,
-		SessionID:     pertemuan.SessionID,
-		MeetingNumber: pertemuan.MeetingNumber,
-		Title:         pertemuan.Title,
-		ScheduledDate: pertemuan.ScheduledDate,
-		MeetingType:   pertemuan.MeetingType,
-		Location:      pertemuan.Location,
-		Status:        pertemuan.Status,
+	// Also mirror to meetings table without overwriting jp_collected
+	res := r.db.GormDB.WithContext(ctxTimeout).
+		Model(&sessiondomain.Meeting{}).
+		Where("id = ?", pertemuan.ID).
+		Updates(map[string]interface{}{
+			"meeting_number": pertemuan.MeetingNumber,
+			"title":          pertemuan.Title,
+			"scheduled_date": pertemuan.ScheduledDate,
+			"meeting_type":   pertemuan.MeetingType,
+			"location":       pertemuan.Location,
+			"status":         pertemuan.Status,
+		})
+	if res.Error == nil && res.RowsAffected == 0 {
+		meeting := sessiondomain.Meeting{
+			ID:            pertemuan.ID,
+			SessionID:     pertemuan.SessionID,
+			MeetingNumber: pertemuan.MeetingNumber,
+			Title:         pertemuan.Title,
+			ScheduledDate: pertemuan.ScheduledDate,
+			MeetingType:   pertemuan.MeetingType,
+			Location:      pertemuan.Location,
+			JPCollected:   sessiondomain.JPPerMeeting,
+			Status:        pertemuan.Status,
+		}
+		_ = r.db.GormDB.WithContext(ctxTimeout).Create(&meeting)
 	}
-	_ = r.db.GormDB.WithContext(ctxTimeout).Save(&meeting)
 
 	return nil
 }
@@ -936,7 +968,7 @@ func (r *SessionRepository) SaveCatatanPertemuan(ctx context.Context, catatan *s
 		First(&existing).Error
 
 	if err == nil {
-		// Update existing note
+		// Update existing note (preserve 0 JP when meeting exceeds monthly 2-meeting quota)
 		catatan.ID = existing.ID
 		if catatan.Tujuan == "" {
 			catatan.Tujuan = existing.Tujuan
@@ -944,14 +976,17 @@ func (r *SessionRepository) SaveCatatanPertemuan(ctx context.Context, catatan *s
 		if catatan.Pembahasan == "" {
 			catatan.Pembahasan = existing.Pembahasan
 		}
-		if catatan.JPCollected <= 0 {
-			catatan.JPCollected = existing.JPCollected
+		if catatan.JPCollected < 0 {
+			catatan.JPCollected = 0
 		}
 		if err := r.db.GormDB.WithContext(ctxTimeout).Save(catatan).Error; err != nil {
 			return err
 		}
 	} else {
 		// Create new note
+		if catatan.JPCollected < 0 {
+			catatan.JPCollected = 0
+		}
 		if err := r.db.GormDB.WithContext(ctxTimeout).Create(catatan).Error; err != nil {
 			return err
 		}
@@ -968,22 +1003,13 @@ func (r *SessionRepository) SaveCatatanPertemuan(ctx context.Context, catatan *s
 		Model(&sessiondomain.Meeting{}).
 		Where("id = ?", catatan.SessionPertemuanID).
 		Updates(map[string]interface{}{
-			"status":  "completed",
-			"summary": catatan.Pembahasan,
+			"status":       "completed",
+			"summary":      catatan.Pembahasan,
+			"jp_collected": catatan.JPCollected,
 		})
 
-	// Recalculate participant JP in session_peserta
-	var participantTotalJP int
-	_ = r.db.GormDB.WithContext(ctxTimeout).
-		Model(&sessiondomain.SessionPertemuanPesertaCatatan{}).
-		Where("session_id = ? AND nip = ? AND (status = 'completed' OR status = 'verified')", catatan.SessionID, catatan.NIP).
-		Select("COALESCE(SUM(jp_collected), 0)").
-		Scan(&participantTotalJP)
-
-	_ = r.db.GormDB.WithContext(ctxTimeout).
-		Model(&sessiondomain.SessionPeserta{}).
-		Where("session_id = ? AND nip = ?", catatan.SessionID, catatan.NIP).
-		Update("current_jp", participantTotalJP)
+	// Recalculate participant JP in session_peserta respecting max 2 meetings (4 JP) per month
+	r.recalculateParticipantJP(ctxTimeout, catatan.SessionID, catatan.NIP)
 
 	// Recalculate overall session JP
 	r.recalculateSessionJP(ctxTimeout, catatan.SessionID)
@@ -1036,18 +1062,8 @@ func (r *SessionRepository) DeleteCatatanPertemuan(ctx context.Context, sessionI
 		}
 	}
 
-	// Recalculate participant JP in session_peserta
-	var participantTotalJP int
-	_ = r.db.GormDB.WithContext(ctxTimeout).
-		Model(&sessiondomain.SessionPertemuanPesertaCatatan{}).
-		Where("session_id = ? AND LOWER(TRIM(nip)) = LOWER(TRIM(?)) AND (status = 'completed' OR status = 'verified')", sessionID, nip).
-		Select("COALESCE(SUM(jp_collected), 0)").
-		Scan(&participantTotalJP)
-
-	_ = r.db.GormDB.WithContext(ctxTimeout).
-		Model(&sessiondomain.SessionPeserta{}).
-		Where("session_id = ? AND LOWER(TRIM(nip)) = LOWER(TRIM(?))", sessionID, nip).
-		Update("current_jp", participantTotalJP)
+	// Recalculate participant JP in session_peserta respecting max 2 meetings (4 JP) per month
+	r.recalculateParticipantJP(ctxTimeout, sessionID, nip)
 
 	// Recalculate overall session JP
 	r.recalculateSessionJP(ctxTimeout, sessionID)
@@ -1080,13 +1096,130 @@ func (r *SessionRepository) ListCatatanBySession(ctx context.Context, sessionID 
 	return list, err
 }
 
-func (r *SessionRepository) recalculateSessionJP(ctx context.Context, sessionID uuid.UUID) {
-	var totalJP int
+func extractRepoYearMonth(dateStr string, fallback time.Time) string {
+	clean := strings.TrimSpace(dateStr)
+	if clean != "" {
+		if len(clean) >= 7 && (clean[4] == '-' || clean[4] == '/') &&
+			clean[0] >= '0' && clean[0] <= '9' && clean[5] >= '0' && clean[5] <= '9' {
+			return clean[:4] + "-" + clean[5:7]
+		}
+		if len(clean) >= 10 && (clean[2] == '-' || clean[2] == '/') && (clean[5] == '-' || clean[5] == '/') {
+			return clean[6:10] + "-" + clean[3:5]
+		}
+		for _, layout := range []string{
+			time.RFC3339,
+			"2006-01-02 15:04:05",
+			"2006-01-02 15:04",
+			"2006-01-02",
+			"02-01-2006",
+			"02/01/2006",
+			"02 Jan 2006",
+		} {
+			if t, err := time.Parse(layout, clean); err == nil {
+				return t.Format("2006-01")
+			}
+		}
+	}
+	wib := time.FixedZone("WIB", 7*3600)
+	if !fallback.IsZero() {
+		return fallback.In(wib).Format("2006-01")
+	}
+	return time.Now().In(wib).Format("2006-01")
+}
+
+func (r *SessionRepository) recalculateParticipantJP(ctx context.Context, sessionID uuid.UUID, nip string) {
+	cleanNIP := strings.TrimSpace(nip)
+	if cleanNIP == "" {
+		return
+	}
+
+	var notes []sessiondomain.SessionPertemuanPesertaCatatan
 	_ = r.db.GormDB.WithContext(ctx).
-		Model(&sessiondomain.Meeting{}).
+		Where("session_id = ? AND LOWER(TRIM(nip)) = LOWER(TRIM(?)) AND (status = 'completed' OR status = 'verified')", sessionID, cleanNIP).
+		Find(&notes)
+
+	var pertemuanList []sessiondomain.SessionPertemuan
+	_ = r.db.GormDB.WithContext(ctx).
+		Where("session_id = ?", sessionID).
+		Find(&pertemuanList)
+
+	pertemuanDateByID := make(map[uuid.UUID]string, len(pertemuanList))
+	for _, p := range pertemuanList {
+		pertemuanDateByID[p.ID] = p.ScheduledDate
+	}
+
+	// Aturan Resmi: 1 pertemuan = 2 JP, maks. 2 pertemuan (4 JP) per bulan & per sesi,
+	// dan hormati jp_collected = 0 jika catatan melebihi kuota JP bulanan lintas sesi.
+	monthJP := make(map[string]int)
+	for _, n := range notes {
+		if n.JPCollected <= 0 {
+			continue
+		}
+		ym := extractRepoYearMonth(pertemuanDateByID[n.SessionPertemuanID], n.CreatedAt)
+		remainingInMonth := sessiondomain.MaxMonthlyJPPerPerson - monthJP[ym]
+		if remainingInMonth <= 0 {
+			continue
+		}
+		add := n.JPCollected
+		if add > sessiondomain.JPPerMeeting {
+			add = sessiondomain.JPPerMeeting
+		}
+		if add > remainingInMonth {
+			add = remainingInMonth
+		}
+		monthJP[ym] += add
+	}
+
+	participantTotalJP := 0
+	for _, jp := range monthJP {
+		participantTotalJP += jp
+	}
+	if participantTotalJP > sessiondomain.MaxSessionJP {
+		participantTotalJP = sessiondomain.MaxSessionJP
+	}
+
+	_ = r.db.GormDB.WithContext(ctx).
+		Model(&sessiondomain.SessionPeserta{}).
+		Where("session_id = ? AND LOWER(TRIM(nip)) = LOWER(TRIM(?))", sessionID, cleanNIP).
+		Update("current_jp", participantTotalJP)
+}
+
+func (r *SessionRepository) recalculateSessionJP(ctx context.Context, sessionID uuid.UUID) {
+	var meetings []sessiondomain.Meeting
+	_ = r.db.GormDB.WithContext(ctx).
 		Where("session_id = ? AND (status = 'lengkap' OR status = 'completed')", sessionID).
-		Select("COALESCE(SUM(jp_collected), 0)").
-		Scan(&totalJP)
+		Order("meeting_number asc, created_at asc").
+		Find(&meetings)
+
+	// Aturan Resmi: 1 pertemuan = 2 JP, maks. 2 pertemuan (4 JP) per bulan & per sesi,
+	// dan hormati jp_collected = 0 jika pertemuan melebihi kuota bulanan lintas sesi.
+	monthJP := make(map[string]int)
+	for _, m := range meetings {
+		if m.JPCollected <= 0 {
+			continue
+		}
+		ym := extractRepoYearMonth(m.ScheduledDate, m.CreatedAt)
+		remainingInMonth := sessiondomain.MaxMonthlyJPPerPerson - monthJP[ym]
+		if remainingInMonth <= 0 {
+			continue
+		}
+		add := m.JPCollected
+		if add > sessiondomain.JPPerMeeting {
+			add = sessiondomain.JPPerMeeting
+		}
+		if add > remainingInMonth {
+			add = remainingInMonth
+		}
+		monthJP[ym] += add
+	}
+
+	totalJP := 0
+	for _, jp := range monthJP {
+		totalJP += jp
+	}
+	if totalJP > sessiondomain.MaxSessionJP {
+		totalJP = sessiondomain.MaxSessionJP
+	}
 
 	_ = r.db.GormDB.WithContext(ctx).
 		Model(&sessiondomain.Session{}).
@@ -1554,6 +1687,7 @@ func (r *SessionRepository) EnsureCertificateSchema(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS idx_session_certificates_peserta_nip ON session_certificates (peserta_nip)`,
 		`CREATE INDEX IF NOT EXISTS idx_session_certificates_code ON session_certificates (certificate_code)`,
 		`CREATE INDEX IF NOT EXISTS idx_session_certificates_session_id ON session_certificates (session_id)`,
+		`ALTER TABLE session_certificates ADD COLUMN IF NOT EXISTS recipient_role VARCHAR(40) NOT NULL DEFAULT 'peserta'`,
 	}
 	for _, stmt := range stmts {
 		if err := r.db.GormDB.WithContext(ctxTimeout).Exec(stmt).Error; err != nil {
@@ -1584,7 +1718,7 @@ func (r *SessionRepository) ListCertificatesBySession(ctx context.Context, sessi
 
 	var list []sessiondomain.SessionCertificate
 	err := r.db.GormDB.WithContext(ctxTimeout).
-		Where("session_id = ?", sessionID).
+		Where("session_id = ? AND jp_earned > 0", sessionID).
 		Order("peserta_nama asc").
 		Find(&list).Error
 	return list, err
@@ -1595,14 +1729,16 @@ func (r *SessionRepository) ListCertificatesForUser(ctx context.Context, isAdmin
 	defer cancel()
 
 	var list []sessiondomain.SessionCertificate
-	query := r.db.GormDB.WithContext(ctxTimeout).Model(&sessiondomain.SessionCertificate{})
+	query := r.db.GormDB.WithContext(ctxTimeout).
+		Model(&sessiondomain.SessionCertificate{}).
+		Where("jp_earned > 0")
 	if !isAdmin {
 		cleanNIP := strings.TrimSpace(nip)
 		if cleanNIP != "" {
-			query = query.Where(
-				"LOWER(TRIM(peserta_nip)) = LOWER(?) OR session_id IN (SELECT id FROM sessions WHERE practitioner_id = ? OR LOWER(TRIM(atasan_nip)) = LOWER(?))",
-				cleanNIP, userID, cleanNIP,
-			)
+			// Tampilkan hanya sertifikat yang diterbitkan langsung atas nama/NIP pengguna ini
+			// (mencakup sertifikat sebagai Peserta maupun sebagai Coach/Mentor/Consultant).
+			// Jika kuota 4 JP bulan tersebut sudah penuh, tidak ada sertifikat atas NIP ini.
+			query = query.Where("LOWER(TRIM(peserta_nip)) = LOWER(?)", cleanNIP)
 		} else {
 			query = query.Where(
 				"session_id IN (SELECT id FROM sessions WHERE client_id = ? OR practitioner_id = ?)",
@@ -1612,6 +1748,244 @@ func (r *SessionRepository) ListCertificatesForUser(ctx context.Context, isAdmin
 	}
 	err := query.Order("issued_at desc").Find(&list).Error
 	return list, err
+}
+
+func (r *SessionRepository) SumApprovedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID) (int, error) {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	cleanNIP := strings.TrimSpace(nip)
+	cleanMonth := strings.TrimSpace(yearMonth)
+	if cleanNIP == "" || cleanMonth == "" {
+		return 0, nil
+	}
+
+	var total int
+	query := r.db.GormDB.WithContext(ctxTimeout).
+		Model(&sessiondomain.SessionCertificate{}).
+		Where("LOWER(TRIM(peserta_nip)) = LOWER(?) AND UPPER(status) = 'VALID' AND TO_CHAR(issued_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ?", cleanNIP, cleanMonth)
+	if excludeSessionID != uuid.Nil {
+		query = query.Where("session_id <> ?", excludeSessionID)
+	}
+	if err := query.Select("COALESCE(SUM(jp_earned), 0)").Scan(&total).Error; err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+// SumCommittedMonthlyJPByNIP menghitung total JP pegawai pada bulan yearMonth lintas sesi lain
+// (baik dari sertifikat yang sudah disetujui Verifikator maupun catatan pertemuan sesi aktif/pending
+// yang dibuat lebih awal jika beforeCreatedAt diisi), tanpa menghitung ganda sesi yang sama
+// dan mengabaikan sesi yang dibatalkan/ditolak.
+func (r *SessionRepository) SumCommittedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID, beforeCreatedAt time.Time) (int, error) {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	cleanNIP := strings.TrimSpace(nip)
+	cleanMonth := strings.TrimSpace(yearMonth)
+	if cleanNIP == "" || cleanMonth == "" {
+		return 0, nil
+	}
+
+	// 1. JP dari sertifikat resmi (sesi yang sudah completed/disetujui Verifikator selalu dihitung)
+	var certs []sessiondomain.SessionCertificate
+	certQuery := r.db.GormDB.WithContext(ctxTimeout).
+		Model(&sessiondomain.SessionCertificate{}).
+		Where("LOWER(TRIM(peserta_nip)) = LOWER(?) AND UPPER(status) = 'VALID' AND TO_CHAR(issued_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ?", cleanNIP, cleanMonth)
+	if excludeSessionID != uuid.Nil {
+		certQuery = certQuery.Where("session_id <> ?", excludeSessionID)
+	}
+	_ = certQuery.Find(&certs)
+
+	jpBySession := make(map[uuid.UUID]int)
+	for _, c := range certs {
+		if c.JPEarned > 0 {
+			jpBySession[c.SessionID] += c.JPEarned
+		}
+	}
+
+	// 2. JP dari catatan pertemuan pada sesi aktif/pending lain di bulan yang sama (belum masuk sertifikat)
+	type noteRow struct {
+		SessionID     uuid.UUID
+		JPCollected   int
+		ScheduledDate string
+		CreatedAt     time.Time
+	}
+	var noteRows []noteRow
+	noteQuery := r.db.GormDB.WithContext(ctxTimeout).
+		Table("session_pertemuan_peserta_catatan AS c").
+		Select("c.session_id, c.jp_collected, COALESCE(p.scheduled_date, '') AS scheduled_date, c.created_at").
+		Joins("JOIN sessions AS s ON s.id = c.session_id").
+		Joins("LEFT JOIN session_pertemuan AS p ON p.id = c.session_pertemuan_id").
+		Where("LOWER(TRIM(c.nip)) = LOWER(?) AND c.jp_collected > 0 AND (c.status = 'completed' OR c.status = 'verified') AND LOWER(s.status) NOT IN ('cancelled', 'declined')", cleanNIP)
+	if excludeSessionID != uuid.Nil {
+		noteQuery = noteQuery.Where("c.session_id <> ?", excludeSessionID)
+	}
+	if !beforeCreatedAt.IsZero() {
+		noteQuery = noteQuery.Where("s.created_at < ?", beforeCreatedAt)
+	}
+	_ = noteQuery.Scan(&noteRows)
+
+	activeBySession := make(map[uuid.UUID]int)
+	for _, nr := range noteRows {
+		if _, hasCert := jpBySession[nr.SessionID]; hasCert {
+			continue
+		}
+		if extractRepoYearMonth(nr.ScheduledDate, nr.CreatedAt) != cleanMonth {
+			continue
+		}
+		activeBySession[nr.SessionID] += nr.JPCollected
+	}
+	for sid, jp := range activeBySession {
+		if jp > sessiondomain.MaxSessionJP {
+			jp = sessiondomain.MaxSessionJP
+		}
+		jpBySession[sid] = jp
+	}
+
+	// 3. JP dari pertemuan selesai pada sesi aktif/pending lain di bulan yang sama dimana pegawai berperan sebagai Coach/Mentor/Consultant
+	type practRow struct {
+		SessionID     uuid.UUID
+		ScheduledDate string
+		CreatedAt     time.Time
+	}
+	var practRows []practRow
+	practQuery := r.db.GormDB.WithContext(ctxTimeout).
+		Table("session_pertemuan AS p").
+		Select("p.session_id, COALESCE(p.scheduled_date, '') AS scheduled_date, p.created_at").
+		Joins("JOIN sessions AS s ON s.id = p.session_id").
+		Joins("JOIN users AS u ON u.id = s.practitioner_id").
+		Where(`LOWER(TRIM(u.nip)) = LOWER(?) AND LOWER(s.status) NOT IN ('cancelled', 'declined')
+			AND (LOWER(p.status) IN ('completed', 'lengkap')
+				OR EXISTS (SELECT 1 FROM session_pertemuan_peserta_catatan c WHERE c.session_pertemuan_id = p.id))`, cleanNIP)
+	if excludeSessionID != uuid.Nil {
+		practQuery = practQuery.Where("p.session_id <> ?", excludeSessionID)
+	}
+	if !beforeCreatedAt.IsZero() {
+		practQuery = practQuery.Where("s.created_at < ?", beforeCreatedAt)
+	}
+	_ = practQuery.Scan(&practRows)
+
+	practActiveBySession := make(map[uuid.UUID]int)
+	for _, pr := range practRows {
+		if _, alreadyCounted := jpBySession[pr.SessionID]; alreadyCounted {
+			continue
+		}
+		if extractRepoYearMonth(pr.ScheduledDate, pr.CreatedAt) != cleanMonth {
+			continue
+		}
+		practActiveBySession[pr.SessionID] += sessiondomain.JPPerMeeting
+	}
+	for sid, jp := range practActiveBySession {
+		if jp > sessiondomain.MaxSessionJP {
+			jp = sessiondomain.MaxSessionJP
+		}
+		jpBySession[sid] = jp
+	}
+
+	total := 0
+	for _, jp := range jpBySession {
+		total += jp
+	}
+	if total > sessiondomain.MaxMonthlyJPPerPerson {
+		total = sessiondomain.MaxMonthlyJPPerPerson
+	}
+	return total, nil
+}
+
+func (r *SessionRepository) GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	wib := time.FixedZone("WIB", 7*3600)
+	nowWIB := time.Now().In(wib)
+	if year <= 0 {
+		year = nowWIB.Year()
+	}
+	cleanMonth := strings.TrimSpace(yearMonth)
+	if cleanMonth == "" {
+		cleanMonth = nowWIB.Format("2006-01")
+	}
+
+	cleanNIP := strings.TrimSpace(nip)
+	summary := &sessiondomain.EmployeeJPSummary{
+		NIP:               cleanNIP,
+		Year:              year,
+		Month:             cleanMonth,
+		MaxMonthlyJP:      sessiondomain.MaxMonthlyJPPerPerson,
+		RemainingMonthlyJP: sessiondomain.MaxMonthlyJPPerPerson,
+		TargetAnnualJP:    sessiondomain.AnnualTargetJP,
+		RemainingAnnualJP: sessiondomain.AnnualTargetJP,
+	}
+	if cleanNIP == "" {
+		return summary, nil
+	}
+
+	var certs []sessiondomain.SessionCertificate
+	if err := r.db.GormDB.WithContext(ctxTimeout).
+		Model(&sessiondomain.SessionCertificate{}).
+		Where("LOWER(TRIM(peserta_nip)) = LOWER(?) AND UPPER(status) = 'VALID' AND EXTRACT(YEAR FROM issued_at AT TIME ZONE 'Asia/Jakarta') = ?", cleanNIP, year).
+		Order("issued_at asc").
+		Find(&certs).Error; err != nil {
+		return nil, err
+	}
+
+	// Hitung JP tahunan & bulanan dengan tetap menegakkan batas maksimal 4 JP/orang/bulan lintas seluruh sesi
+	// (mencakup peran Peserta maupun Coach/Mentor/Consultant).
+	monthlyUsed := make(map[string]int)
+	for _, cert := range certs {
+		if summary.Nama == "" && strings.TrimSpace(cert.PesertaNama) != "" {
+			summary.Nama = strings.TrimSpace(cert.PesertaNama)
+		}
+		if cert.JPEarned <= 0 {
+			continue
+		}
+		ym := cert.IssuedAt.In(wib).Format("2006-01")
+		used := monthlyUsed[ym]
+		remaining := sessiondomain.MaxMonthlyJPPerPerson - used
+		if remaining <= 0 {
+			continue
+		}
+		recognized := cert.JPEarned
+		if recognized > remaining {
+			recognized = remaining
+		}
+		monthlyUsed[ym] = used + recognized
+		summary.AnnualJP += recognized
+
+		switch strings.ToLower(strings.TrimSpace(cert.SessionType)) {
+		case "mentoring":
+			summary.MentoringJP += recognized
+		case "counseling", "konseling":
+			summary.CounselingJP += recognized
+		default:
+			summary.CoachingJP += recognized
+		}
+
+		roleLower := strings.ToLower(strings.TrimSpace(cert.RecipientRole))
+		if roleLower == "" || roleLower == "peserta" {
+			summary.PesertaJP += recognized
+		} else {
+			summary.PractitionerJP += recognized
+		}
+	}
+
+	summary.MonthlyJP = monthlyUsed[cleanMonth]
+	if summary.MonthlyJP > sessiondomain.MaxMonthlyJPPerPerson {
+		summary.MonthlyJP = sessiondomain.MaxMonthlyJPPerPerson
+	}
+	summary.RemainingMonthlyJP = sessiondomain.MaxMonthlyJPPerPerson - summary.MonthlyJP
+	if summary.RemainingMonthlyJP < 0 {
+		summary.RemainingMonthlyJP = 0
+	}
+	summary.IsMonthlyQuotaReached = summary.MonthlyJP >= sessiondomain.MaxMonthlyJPPerPerson
+
+	summary.RemainingAnnualJP = summary.TargetAnnualJP - summary.AnnualJP
+	if summary.RemainingAnnualJP < 0 {
+		summary.RemainingAnnualJP = 0
+	}
+
+	return summary, nil
 }
 
 func (r *SessionRepository) FindCertificateByCodeAndTrackScan(ctx context.Context, code string) (*sessiondomain.SessionCertificate, error) {

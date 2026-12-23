@@ -715,6 +715,15 @@ export function mapApiCertificatesToItems(
           ];
 
     const verifyUrl = `${origin}/verify/${encodeURIComponent(c.certificate_code)}`;
+    const normalizedRecipientRole = (c.recipient_role || "peserta").toLowerCase();
+    const isPractitionerCert =
+      normalizedRecipientRole === "coach" ||
+      normalizedRecipientRole === "mentor" ||
+      normalizedRecipientRole === "consultant" ||
+      normalizedRecipientRole === "counselor";
+    const recipientRoleTitle = isPractitionerCert
+      ? roleLabel
+      : "Peserta";
 
     return {
       id: c.id,
@@ -725,8 +734,10 @@ export function mapApiCertificatesToItems(
       category,
       categoryLabel,
       title: c.session_title,
-      subtitle: `Sertifikat Unik Peserta · Kode Tracking: ${c.certificate_code}`,
-      description: `Diberikan secara unik kepada ${c.peserta_nama} (NIP: ${c.peserta_nip}) atas penyelesaian sesi ${categoryLabel} dengan bobot ${c.jp_earned} Jam Pelajaran (JP) dan disetujui oleh ${c.verifikator_name || "Verifikator"}.`,
+      subtitle: `Sertifikat ${recipientRoleTitle} · Kode Tracking: ${c.certificate_code}`,
+      description: isPractitionerCert
+        ? `Diberikan kepada ${c.peserta_nama} (NIP: ${c.peserta_nip}) atas perannya sebagai ${roleLabel} pada sesi ${categoryLabel} dengan bobot ${c.jp_earned} Jam Pelajaran (JP) yang disetujui oleh ${c.verifikator_name || "Verifikator"}.`
+        : `Diberikan secara unik kepada ${c.peserta_nama} (NIP: ${c.peserta_nip}) atas penyelesaian sesi ${categoryLabel} dengan bobot ${c.jp_earned} Jam Pelajaran (JP) dan disetujui oleh ${c.verifikator_name || "Verifikator"}.`,
       jp: c.jp_earned || 2,
       issueDate,
       issueDateISO,

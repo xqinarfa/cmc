@@ -1018,6 +1018,78 @@ func (h *SessionHandler) UploadChatAttachment(c *gin.Context) {
 	response.JSON(c, http.StatusCreated, "Lampiran berhasil dikirim", msg)
 }
 
+// UploadCatatanAttachment uploads an Action Learning document or Bukti Dokumentasi photo for a meeting report.
+func (h *SessionHandler) UploadCatatanAttachment(c *gin.Context) {
+	userIDVal, exists := c.Get("UserID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
+	roleVal, _ := c.Get("UserRole")
+	role, _ := roleVal.(userdomain.Role)
+
+	sessionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "INVALID_ID", "Invalid session UUID", nil)
+		return
+	}
+
+	if _, _, _, err := h.sessionUsecase.ResolveChatParticipantInfo(c.Request.Context(), sessionID, userID, role); err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "FILE_REQUIRED", "File dokumen atau foto wajib dipilih", nil)
+		return
+	}
+
+	const maxCatatanFileBytes = 10 << 20 // 10 MB
+	if fileHeader.Size > maxCatatanFileBytes {
+		response.Error(c, http.StatusBadRequest, "FILE_TOO_LARGE", "Ukuran file maksimal 10 MB", nil)
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	allowedExts := map[string]bool{
+		".pdf": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true,
+		".ppt": true, ".pptx": true, ".txt": true, ".csv": true, ".zip": true,
+		".png": true, ".jpg": true, ".jpeg": true, ".webp": true,
+	}
+	if !allowedExts[ext] {
+		response.Error(c, http.StatusBadRequest, "UNSUPPORTED_FILE_TYPE", "Format file harus berupa PDF, Word, Excel, PPT, atau gambar (PNG/JPG/WEBP).", nil)
+		return
+	}
+
+	saveDir := filepath.Join("uploads", "catatan", sessionID.String())
+	if mkErr := os.MkdirAll(saveDir, 0755); mkErr != nil {
+		response.Error(c, http.StatusInternalServerError, "STORAGE_ERROR", "Gagal menyiapkan direktori penyimpanan lampiran", nil)
+		return
+	}
+
+	storedFilename := fmt.Sprintf("%s%s", uuid.New().String(), ext)
+	destPath := filepath.Join(saveDir, storedFilename)
+	if saveErr := c.SaveUploadedFile(fileHeader, destPath); saveErr != nil {
+		response.Error(c, http.StatusInternalServerError, "UPLOAD_FAILED", "Gagal menyimpan file lampiran", nil)
+		return
+	}
+
+	fileURL := fmt.Sprintf("/uploads/catatan/%s/%s", sessionID.String(), storedFilename)
+	mimeType := fileHeader.Header.Get("Content-Type")
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+
+	response.JSON(c, http.StatusCreated, "File lampiran catatan berhasil diunggah", gin.H{
+		"url":       fileURL,
+		"name":      filepath.Base(fileHeader.Filename),
+		"mime_type": mimeType,
+		"size":      fileHeader.Size,
+	})
+}
+
 // UpdateChatMessage edits an existing chat message and broadcasts the updated version.
 func (h *SessionHandler) UpdateChatMessage(c *gin.Context) {
 	userIDVal, exists := c.Get("UserID")
@@ -1497,6 +1569,58 @@ func (h *SessionHandler) ListSessionCertificates(c *gin.Context) {
 		return
 	}
 	response.JSON(c, http.StatusOK, "Sertifikat peserta sesi berhasil diambil", certs)
+}
+
+// GetMyJPSummary returns the authenticated employee's official monthly & annual JP progress
+// (across all approved sessions, both as Peserta and as Coach/Mentor/Consultant).
+func (h *SessionHandler) GetMyJPSummary(c *gin.Context) {
+	userIDVal, exists := c.Get("UserID")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
+	roleVal, _ := c.Get("UserRole")
+	role, _ := roleVal.(userdomain.Role)
+
+	year := 0
+	if yStr := strings.TrimSpace(c.Query("year")); yStr != "" {
+		if parsed, err := strconv.Atoi(yStr); err == nil && parsed >= 2000 && parsed <= 2100 {
+			year = parsed
+		}
+	}
+	month := strings.TrimSpace(c.Query("month"))
+
+	summary, err := h.sessionUsecase.GetMyJPSummary(c.Request.Context(), userID, role, year, month)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+	response.JSON(c, http.StatusOK, "Ringkasan JP pegawai berhasil diambil", summary)
+}
+
+// GetEmployeeJPSummaryByNIP returns an employee's monthly & annual JP progress by NIP.
+func (h *SessionHandler) GetEmployeeJPSummaryByNIP(c *gin.Context) {
+	nip := strings.TrimSpace(c.Param("nip"))
+	if nip == "" {
+		response.Error(c, http.StatusBadRequest, "INVALID_NIP", "NIP pegawai wajib diisi", nil)
+		return
+	}
+
+	year := 0
+	if yStr := strings.TrimSpace(c.Query("year")); yStr != "" {
+		if parsed, err := strconv.Atoi(yStr); err == nil && parsed >= 2000 && parsed <= 2100 {
+			year = parsed
+		}
+	}
+	month := strings.TrimSpace(c.Query("month"))
+
+	summary, err := h.sessionUsecase.GetEmployeeJPSummaryByNIP(c.Request.Context(), nip, year, month)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+	response.JSON(c, http.StatusOK, "Ringkasan JP pegawai berhasil diambil", summary)
 }
 
 // VerifyCertificate publicly verifies a certificate by unique barcode/QR code and increments scan tracking.

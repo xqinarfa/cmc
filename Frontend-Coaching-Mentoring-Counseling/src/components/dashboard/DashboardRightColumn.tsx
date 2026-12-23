@@ -97,7 +97,7 @@ export function normalizeDashboardSession(
   // JP counts
   const jpCurrent =
     typeof s.jpCurrent === "number" ? s.jpCurrent : s.current_jp || 0;
-  const jpTotal = typeof s.jpTotal === "number" ? s.jpTotal : s.target_jp || 6;
+  const jpTotal = typeof s.jpTotal === "number" ? s.jpTotal : s.target_jp || 4;
 
   // Date
   let date = s.date;

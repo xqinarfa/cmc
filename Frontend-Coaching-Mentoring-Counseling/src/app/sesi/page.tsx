@@ -21,8 +21,10 @@ import {
 } from "@/components/sesi";
 import {
   fetchSessions,
+  fetchMyJpSummary,
   resendNotification,
   mapApiSessionToSessionItem,
+  type ApiEmployeeJPSummary,
 } from "@/lib/api";
 
 // ─── Loading Skeleton ─────────────────────────────────────────────────────────
@@ -53,6 +55,14 @@ export default function SesiHomePage() {
 
   // Data state (dari API)
   const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [employeeJpSummary, setEmployeeJpSummary] =
+    useState<ApiEmployeeJPSummary | null>(null);
+  const [currentUserNip, setCurrentUserNip] = useState<string | undefined>(
+    undefined,
+  );
+  const [currentUserName, setCurrentUserName] = useState<string | undefined>(
+    undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,10 +106,28 @@ export default function SesiHomePage() {
     }
 
     try {
+      const storedUser =
+        typeof window !== "undefined"
+          ? localStorage.getItem("user") || localStorage.getItem("cmc_user")
+          : null;
+      if (storedUser) {
+        const parsed = JSON.parse(storedUser);
+        if (parsed?.nip) setCurrentUserNip(String(parsed.nip).trim());
+        if (parsed?.full_name || parsed?.nama) {
+          setCurrentUserName(String(parsed.full_name || parsed.nama).trim());
+        }
+      }
+    } catch {}
+
+    try {
       setLoading(true);
       setError(null);
-      const data = await fetchSessions();
+      const [data, jpData] = await Promise.all([
+        fetchSessions(),
+        fetchMyJpSummary().catch(() => null),
+      ]);
       setSessions(data.map(mapApiSessionToSessionItem));
+      setEmployeeJpSummary(jpData);
     } catch (err) {
       setError(
         err instanceof Error
@@ -249,6 +277,8 @@ export default function SesiHomePage() {
           countPerluTindakan={counts.perluTindakan}
           countBerlangsung={counts.berlangsung}
           sessions={sessions}
+          currentUserNip={currentUserNip}
+          employeeJpSummary={employeeJpSummary}
         />
 
         {/* Scroll anchor */}
@@ -444,6 +474,7 @@ export default function SesiHomePage() {
       {/* Modal: Sertifikat */}
       <SesiCertModal
         session={certModalSession}
+        recipientName={currentUserName}
         onClose={() => setCertModalSession(null)}
         onDownload={() => {
           setCertModalSession(null);

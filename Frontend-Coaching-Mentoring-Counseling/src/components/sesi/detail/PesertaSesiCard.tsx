@@ -3,7 +3,16 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, ShieldCheck, ShieldOff } from "lucide-react";
-import type { ApiSession, ApiSessionPeserta } from "@/lib/api";
+import type {
+  ApiSession,
+  ApiSessionPeserta,
+  ApiSessionCertificate,
+  ApiEmployeeJPSummary,
+} from "@/lib/api";
+import {
+  calculateMeetingJpEligibility,
+  MAX_MONTHLY_JP_PER_PERSON,
+} from "@/lib/jpCalculations";
 
 interface PesertaSesiCardProps {
   session?: ApiSession | null;
@@ -11,6 +20,8 @@ interface PesertaSesiCardProps {
   practitionerRole?: string;
   isUpdatingModerator?: boolean;
   onSetModerator?: (pesertaId: string | null) => void;
+  sessionCertificates?: ApiSessionCertificate[];
+  myJpSummary?: ApiEmployeeJPSummary | null;
 }
 
 interface ParsedGroupPeserta {
@@ -62,6 +73,8 @@ export default function PesertaSesiCard({
   practitionerRole = "Coach / Mentor / Consultant",
   isUpdatingModerator = false,
   onSetModerator,
+  sessionCertificates = [],
+  myJpSummary = null,
 }: PesertaSesiCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [pendingSwitchTarget, setPendingSwitchTarget] = useState<{
@@ -74,6 +87,58 @@ export default function PesertaSesiCard({
   // Child session_peserta support from API
   const dbPesertaList: ApiSessionPeserta[] = session?.peserta_list || [];
 
+  const isSessionCompleted =
+    session?.status === "completed" || session?.status === "selesai";
+
+  // Hitung JP peserta secara akurat:
+  // - Jika sesi sudah disetujui Verifikator & sertifikat tersedia: gunakan jp_earned resmi dari sertifikat (0 jika kuota 4 JP/bln penuh)
+  // - Jika sesi masih berjalan: hitung dari pertemuan selesai sambil menghormati jp_collected = 0 dari Backend
+  //   dan memotong dengan sisa kuota bulanan pegawai (myJpSummary.remaining_monthly_jp) lintas sesi.
+  const computeParticipantJp = (nip?: string, fallbackJp?: number): number => {
+    const cleanNip = (nip || "").trim().toLowerCase();
+    if (isSessionCompleted && sessionCertificates.length > 0 && cleanNip) {
+      const cert = sessionCertificates.find(
+        (c) => (c.peserta_nip || "").trim().toLowerCase() === cleanNip,
+      );
+      return cert ? Math.min(MAX_MONTHLY_JP_PER_PERSON, Math.max(0, cert.jp_earned)) : 0;
+    }
+    const pertemuanList = session?.pertemuan_list || [];
+    if (pertemuanList.length > 0 && cleanNip) {
+      const myNipClean = (myJpSummary?.nip || "").trim().toLowerCase();
+      const remainingMonthlyJpByMonth =
+        !isSessionCompleted && myNipClean && cleanNip === myNipClean && myJpSummary?.month
+          ? { [myJpSummary.month]: myJpSummary.remaining_monthly_jp }
+          : undefined;
+      const eligibility = calculateMeetingJpEligibility(
+        pertemuanList.map((m) => {
+          const matchedNote = m.catatan_list?.find(
+            (c) => c.nip && c.nip.trim().toLowerCase() === cleanNip,
+          );
+          return {
+            id: m.id,
+            meeting_number: m.meeting_number,
+            scheduled_date: m.scheduled_date,
+            isCompleted: Boolean(matchedNote),
+            jpCollected:
+              typeof matchedNote?.jp_collected === "number"
+                ? matchedNote.jp_collected
+                : undefined,
+          };
+        }),
+        { remainingMonthlyJpByMonth },
+      );
+      return eligibility.eligibleJp;
+    }
+    return Math.min(MAX_MONTHLY_JP_PER_PERSON, Math.max(0, fallbackJp ?? 0));
+  };
+
+  const isMyQuotaFullForNip = (nip?: string): boolean => {
+    if (!myJpSummary?.is_monthly_quota_reached || !nip || !myJpSummary.nip) {
+      return false;
+    }
+    return nip.trim().toLowerCase() === myJpSummary.nip.trim().toLowerCase();
+  };
+
   // Consolidated participants list
   let participantList: ParsedGroupPeserta[] = [];
   if (dbPesertaList.length > 0) {
@@ -82,8 +147,8 @@ export default function PesertaSesiCard({
       no: idx + 1,
       name: p.nama,
       nip: p.nip,
-      current_jp: p.current_jp,
-      target_jp: p.target_jp,
+      current_jp: computeParticipantJp(p.nip, p.current_jp),
+      target_jp: MAX_MONTHLY_JP_PER_PERSON,
       role: p.role_in_session,
       isModerator: Boolean(p.is_moderator),
     }));
@@ -125,8 +190,11 @@ export default function PesertaSesiCard({
     mainClient?.satuan_kerja;
   const clientGolongan = mainClient?.pangkat_golongan;
 
-  const currentJp = primaryDbPeserta?.current_jp ?? session?.current_jp ?? 0;
-  const targetJp = primaryDbPeserta?.target_jp ?? session?.target_jp ?? 6;
+  const currentJp = computeParticipantJp(
+    clientNip,
+    primaryDbPeserta?.current_jp ?? session?.current_jp ?? 0,
+  );
+  const targetJp = MAX_MONTHLY_JP_PER_PERSON;
   const progressPercent = Math.min(
     Math.round((currentJp / targetJp) * 100),
     100,
@@ -192,7 +260,7 @@ export default function PesertaSesiCard({
         {/* Badges */}
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#ecfdf3] text-[#067647] border border-emerald-200">
-            + 2 JP / Pertemuan
+            +2 JP / Pertemuan · Maks. 4 JP/Bln
           </span>
         </div>
       </div>
@@ -223,9 +291,19 @@ export default function PesertaSesiCard({
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-[18px] font-extrabold text-[#067647]">
-                {currentJp} JP
+                {currentJp} / {targetJp} JP
               </span>
             </div>
+            {!isSessionCompleted && isMyQuotaFullForNip(clientNip) && (
+              <span className="text-[10.5px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                Kuota bulan ini 4/4 JP penuh
+              </span>
+            )}
+            {isSessionCompleted && currentJp === 0 && (
+              <span className="text-[10.5px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                Kuota 4 JP/bln terpenuhi di sesi lain
+              </span>
+            )}
             {!isGroup &&
               canManageModerator &&
               primaryDbPeserta?.id &&
@@ -347,9 +425,19 @@ export default function PesertaSesiCard({
                     </span>
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-[18px] font-extrabold text-[#067647]">
-                        {p.current_jp ?? 0} JP
+                        {p.current_jp ?? 0} / {targetJp} JP
                       </span>
                     </div>
+                    {!isSessionCompleted && isMyQuotaFullForNip(p.nip) && (
+                      <span className="text-[10.5px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                        Kuota bulan ini 4/4 JP penuh
+                      </span>
+                    )}
+                    {isSessionCompleted && (p.current_jp ?? 0) === 0 && (
+                      <span className="text-[10.5px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                        Kuota 4 JP/bln terpenuhi di sesi lain
+                      </span>
+                    )}
                     {canManageModerator && p.id && onSetModerator && (
                       <div className="pt-1 flex items-center gap-2">
                         {p.isModerator ? (

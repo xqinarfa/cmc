@@ -14,7 +14,38 @@ const (
 	TypeCoaching   SessionType = "coaching"
 	TypeMentoring  SessionType = "mentoring"
 	TypeCounseling SessionType = "counseling"
+
+	// Aturan Resmi Kredit JP & Pertemuan Sesi/Bulanan:
+	// 1 pertemuan = 2 JP, maksimal 2 pertemuan per sesi (4 JP/sesi) dan maksimal 2 pertemuan per bulan (4 JP/bulan),
+	// serta maksimal 4 JP per orang per bulan yang dapat disetujui untuk sertifikat lintas sesi.
+	JPPerMeeting          = 2
+	MaxMeetingsPerMonth   = 2
+	MaxMeetingsPerSession = 2
+	MaxSessionJP          = JPPerMeeting * MaxMeetingsPerSession // 4 JP per sesi
+	MaxMonthlyJPPerPerson = JPPerMeeting * MaxMeetingsPerMonth   // 4 JP per orang per bulan lintas sesi
+	AnnualTargetJP        = 20                                   // Target JP tahunan pegawai (SKP)
 )
+
+// EmployeeJPSummary represents an employee's official monthly & annual JP progress
+// calculated across all Verifikator-approved sessions (both as Peserta and as Coach/Mentor/Consultant).
+type EmployeeJPSummary struct {
+	NIP                   string `json:"nip"`
+	Nama                  string `json:"nama,omitempty"`
+	Year                  int    `json:"year"`
+	Month                 string `json:"month"` // YYYY-MM (WIB)
+	MonthlyJP             int    `json:"monthly_jp"`
+	MaxMonthlyJP          int    `json:"max_monthly_jp"`
+	RemainingMonthlyJP    int    `json:"remaining_monthly_jp"`
+	IsMonthlyQuotaReached bool   `json:"is_monthly_quota_reached"`
+	AnnualJP              int    `json:"annual_jp"`
+	TargetAnnualJP        int    `json:"target_annual_jp"`
+	RemainingAnnualJP     int    `json:"remaining_annual_jp"`
+	CoachingJP            int    `json:"coaching_jp"`
+	MentoringJP           int    `json:"mentoring_jp"`
+	CounselingJP          int    `json:"counseling_jp"`
+	PesertaJP             int    `json:"peserta_jp"`
+	PractitionerJP        int    `json:"practitioner_jp"`
+}
 
 type SessionStatus string
 
@@ -43,7 +74,7 @@ type SessionPeserta struct {
 	RoleInSession string     `json:"role_in_session" gorm:"column:role_in_session;type:varchar(50);default:'peserta'"` // 'utama', 'anggota'
 	IsModerator   bool       `json:"is_moderator" gorm:"column:is_moderator;not null;default:false"`                   // Maksimal 1 moderator per sesi (khusus sesi ini)
 	CurrentJP          int        `json:"current_jp" gorm:"column:current_jp;default:0"`
-	TargetJP           int        `json:"target_jp" gorm:"column:target_jp;default:6"`
+	TargetJP           int        `json:"target_jp" gorm:"column:target_jp;default:4"`
 	Status             string     `json:"status" gorm:"column:status;type:varchar(50);default:'active'"`
 	HasilCoaching      string     `json:"hasil_coaching,omitempty" gorm:"column:hasil_coaching;type:text;default:''"`
 	HasilTindakLanjut  string     `json:"hasil_tindak_lanjut,omitempty" gorm:"column:hasil_tindak_lanjut;type:text;default:''"`
@@ -137,8 +168,9 @@ type Session struct {
 	Objective       string               `json:"objective,omitempty" gorm:"type:text"`
 	SessionFormat   string               `json:"session_format,omitempty" gorm:"type:varchar(50);default:'1-on-1'"`
 	Token           string               `json:"token,omitempty" gorm:"type:varchar(50);index"`
-	CurrentJP       int                  `json:"current_jp" gorm:"column:current_jp;default:0"`
-	TargetJP        int                  `json:"target_jp" gorm:"column:target_jp;default:6"`
+	CurrentJP             int                  `json:"current_jp" gorm:"column:current_jp;default:0"`
+	PractitionerCurrentJP int                  `json:"practitioner_current_jp" gorm:"-"`
+	TargetJP              int                  `json:"target_jp" gorm:"column:target_jp;default:4"`
 	ProgressNote    string               `json:"progress_note,omitempty" gorm:"type:varchar(255)"`
 	AlertType       string               `json:"alert_type,omitempty" gorm:"type:varchar(20)"`
 	AlertText       string               `json:"alert_text,omitempty" gorm:"type:text"`
@@ -294,6 +326,7 @@ type SessionCertificate struct {
 	PesertaNama       string     `json:"peserta_nama" gorm:"column:peserta_nama;type:varchar(255);not null"`
 	PesertaJabatan    string     `json:"peserta_jabatan,omitempty" gorm:"column:peserta_jabatan;type:varchar(255)"`
 	PesertaUnitKerja  string     `json:"peserta_unit_kerja,omitempty" gorm:"column:peserta_unit_kerja;type:varchar(255)"`
+	RecipientRole     string     `json:"recipient_role,omitempty" gorm:"column:recipient_role;type:varchar(40);default:'peserta'"`
 	CertificateCode   string     `json:"certificate_code" gorm:"column:certificate_code;type:varchar(80);uniqueIndex;not null"`
 	CertificateNumber string     `json:"certificate_number" gorm:"column:certificate_number;type:varchar(120);uniqueIndex;not null"`
 	VerificationHash  string     `json:"verification_hash" gorm:"column:verification_hash;type:varchar(64);not null"`
@@ -600,6 +633,9 @@ type SessionRepository interface {
 	UpsertSessionCertificate(ctx context.Context, cert *SessionCertificate) error
 	ListCertificatesBySession(ctx context.Context, sessionID uuid.UUID) ([]SessionCertificate, error)
 	ListCertificatesForUser(ctx context.Context, isAdmin bool, userID uuid.UUID, nip string) ([]SessionCertificate, error)
+	SumApprovedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID) (int, error)
+	SumCommittedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID, beforeCreatedAt time.Time) (int, error)
+	GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*EmployeeJPSummary, error)
 	FindCertificateByCodeAndTrackScan(ctx context.Context, code string) (*SessionCertificate, error)
 
 	// Persistent Real-Time User Notifications & User Activity Log
@@ -650,6 +686,10 @@ type SessionUsecase interface {
 	ListMyCertificates(ctx context.Context, currentUserID uuid.UUID, role userdomain.Role) ([]SessionCertificate, error)
 	ListSessionCertificates(ctx context.Context, sessionID uuid.UUID, currentUserID uuid.UUID, role userdomain.Role) ([]SessionCertificate, error)
 	VerifyCertificateByCode(ctx context.Context, code string) (*SessionCertificate, error)
+
+	// Employee Monthly & Annual JP Summary (Peserta + Coach/Mentor/Consultant)
+	GetMyJPSummary(ctx context.Context, currentUserID uuid.UUID, role userdomain.Role, year int, yearMonth string) (*EmployeeJPSummary, error)
+	GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*EmployeeJPSummary, error)
 
 	// Persistent Real-Time User Notifications & User Activity Log
 	SetNotificationCallback(cb func(notif *UserNotification))

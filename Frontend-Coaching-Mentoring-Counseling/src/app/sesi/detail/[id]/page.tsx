@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 import { Meeting } from "@/lib/sessionData";
 import { AppNavbar, AppFooter } from "@/components/common";
+import {
+  calculateMeetingJpEligibility,
+  MAX_MONTHLY_JP_PER_PERSON,
+} from "@/lib/jpCalculations";
 import { SesiToast } from "@/components/sesi";
 import {
   SesiDetailHero,
@@ -28,6 +32,8 @@ import {
   fetchSession,
   fetchSessionActivities,
   fetchSessionCertificates,
+  fetchMyJpSummary,
+  type ApiEmployeeJPSummary,
   fetchCurrentUser,
   addMeeting,
   updateMeeting,
@@ -194,6 +200,9 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
   const [sessionCertificates, setSessionCertificates] = useState<
     ApiSessionCertificate[]
   >([]);
+  const [myJpSummary, setMyJpSummary] = useState<ApiEmployeeJPSummary | null>(
+    null,
+  );
   const [activityLogs, setActivityLogs] = useState<
     ApiSessionActivityLog[] | null
   >(null);
@@ -209,8 +218,11 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const tabParam = new URLSearchParams(window.location.search).get("tab");
-    if (
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    if (tabParam === "catatan") {
+      setActiveTab("pertemuan");
+    } else if (
       tabParam === "sesi" ||
       tabParam === "pertemuan" ||
       tabParam === "diskusi" ||
@@ -268,6 +280,9 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
       fetchSessionActivities(sessionId)
         .then((logs) => setActivityLogs(logs))
         .catch(() => {});
+      fetchMyJpSummary()
+        .then((jp) => setMyJpSummary(jp))
+        .catch(() => {});
       if (data.status === "completed") {
         fetchSessionCertificates(sessionId)
           .then((certs) => setSessionCertificates(certs))
@@ -282,9 +297,26 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
         const pesertas = data.peserta_list || [];
         const totalPesertaCount = pesertas.length > 0 ? pesertas.length : 1;
 
+        const pertemuanEligibility = calculateMeetingJpEligibility(
+          data.pertemuan_list.map((p) => ({
+            id: p.id,
+            meeting_number: p.meeting_number,
+            scheduled_date: p.scheduled_date,
+            status: p.status,
+            isCompleted:
+              (p.catatan_list?.length ?? 0) > 0 ||
+              p.status === "completed" ||
+              p.status === "lengkap",
+          })),
+        );
+
         setMeetings(
           data.pertemuan_list.map((p) => {
             const catatanList = p.catatan_list || [];
+            const isEligibleMeeting =
+              pertemuanEligibility.eligibleMeetingIds.has(String(p.id));
+            const isOverflowMeeting =
+              pertemuanEligibility.overflowMeetingIds.has(String(p.id));
 
             // Build list of all participant notes
             const participantNotes = pesertas.map((peserta) => {
@@ -302,7 +334,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                 role: peserta.role_in_session,
                 isCompleted: Boolean(note),
                 noteId: note?.id,
-                jpCollected: note?.jp_collected || (note ? 2 : 0),
+                jpCollected: note ? (isEligibleMeeting ? 2 : 0) : 0,
                 pembahasan: note?.pembahasan,
                 tujuan: note?.tujuan,
                 rencanaTindakLanjut: note?.rencana_tindak_lanjut,
@@ -357,8 +389,11 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
               type:
                 (p.meeting_type as "Luring" | "Daring" | "Hybrid") || "Luring",
               location: p.location || "",
-              jpCollected:
-                userNote?.jp_collected || (completedCount > 0 ? 2 : undefined),
+              jpCollected: isEligibleMeeting
+                ? 2
+                : isOverflowMeeting
+                  ? 0
+                  : undefined,
               topicSummary: primaryNote?.pembahasan || undefined,
               feedback: primaryNote?.umpan_balik || undefined,
               nextSteps: primaryNote?.rencana_tindak_lanjut || undefined,
@@ -875,13 +910,17 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
     }
   };
 
-  // Metrics
+  // Metrics (Aturan Resmi: 1 pertemuan = 2 JP, maks. 2 pertemuan/bulan = maks. 4 JP)
   const completedMeetings = meetings.filter(
     (m) => m.status === "lengkap",
   ).length;
   const totalMeetings = meetings.length;
-  const collectedJp = session?.current_jp ?? completedMeetings * 2;
-  const targetJp = session?.target_jp ?? 6;
+  const jpEligibility = calculateMeetingJpEligibility(meetings);
+  const collectedJp =
+    meetings.length > 0
+      ? jpEligibility.eligibleJp
+      : Math.min(MAX_MONTHLY_JP_PER_PERSON, Math.max(0, session?.current_jp ?? 0));
+  const targetJp = MAX_MONTHLY_JP_PER_PERSON;
   const progressPercent = Math.min(
     Math.round((collectedJp / targetJp) * 100),
     100,
@@ -1059,12 +1098,14 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
             : undefined
         }
         onEditSession={
-          isAdmin && (isDeclinedByPractitioner || session?.status === "cancelled")
+          isAdmin &&
+          (isDeclinedByPractitioner || session?.status === "cancelled")
             ? () => router.push(`/sesi/edit/${sessionId}`)
             : undefined
         }
         onResubmitSession={
-          isAdmin && (isDeclinedByPractitioner || session?.status === "cancelled")
+          isAdmin &&
+          (isDeclinedByPractitioner || session?.status === "cancelled")
             ? handleResubmitSession
             : undefined
         }
@@ -1185,7 +1226,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                       d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                     />
                   </svg>
-                  <span>Pertemuan</span>
+                  <span>Pertemuan &amp; Catatan</span>
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[11px] leading-none font-bold ${
                       activeTab === "pertemuan"
@@ -1598,7 +1639,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                     >
                       {practitionerInitials}
                     </div>
-                    <div className="min-w-0 flex flex-col gap-0.5">
+                    <div className="min-w-0 flex flex-col gap-0.5 flex-1">
                       <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#64748b]">
                         {practitionerRole}
                       </span>
@@ -1608,6 +1649,39 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                       <span className="text-[11.5px] text-[#64748b] font-mono truncate">
                         NIP: {session?.practitioner?.nip || "-"}
                       </span>
+                      {(() => {
+                        const practCert = isSessionCompleted
+                          ? sessionCertificates.find(
+                              (c) =>
+                                (c.recipient_role &&
+                                  c.recipient_role !== "peserta") ||
+                                (session?.practitioner?.nip &&
+                                  normalizeNip(c.peserta_nip) ===
+                                    normalizeNip(session.practitioner.nip)),
+                            )
+                          : undefined;
+                        const practJp =
+                          isSessionCompleted && sessionCertificates.length > 0
+                            ? (practCert?.jp_earned ?? 0)
+                            : typeof session?.practitioner_current_jp ===
+                                "number"
+                              ? Math.min(4, Math.max(0, session.practitioner_current_jp))
+                              : collectedJp;
+                        const isPractQuotaFull =
+                          completedMeetings > 0 && practJp === 0;
+                        return (
+                          <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-[#067647] border border-emerald-200">
+                              Perolehan JP: {practJp} / 4 JP
+                            </span>
+                            {isPractQuotaFull && (
+                              <span className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                Kuota 4 JP/bln penuh
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1659,7 +1733,25 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                   practitionerRole={practitionerRole}
                   isUpdatingModerator={isUpdatingModerator}
                   onSetModerator={handleSetModerator}
+                  sessionCertificates={sessionCertificates}
+                  myJpSummary={myJpSummary}
                 />
+
+                {isSessionCompleted && sessionCertificates.length === 0 && (
+                  <section
+                    aria-label="Informasi Sertifikat Tidak Diterbitkan"
+                    className="bg-amber-50/70 border border-amber-200 rounded-[10px] p-4 shadow-2xs"
+                  >
+                    <h3 className="text-[13px] font-bold text-amber-950">
+                      Sertifikat Tidak Diterbitkan (Kuota 4 JP/Bulan Sudah Terpenuhi)
+                    </h3>
+                    <p className="text-[11.5px] text-amber-900 mt-1 leading-relaxed">
+                      Sesi ini telah disetujui oleh Verifikator, namun sertifikat tidak diterbitkan
+                      karena seluruh peserta maupun {practitionerRole} telah mencapai batas maksimal{" "}
+                      <strong>4 JP per orang pada bulan persetujuan</strong> dari sesi lain.
+                    </p>
+                  </section>
+                )}
 
                 {isSessionCompleted && sessionCertificates.length > 0 && (
                   <section
@@ -1672,9 +1764,9 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                           Sertifikat Unik Peserta (Barcode Tracking)
                         </h3>
                         <p className="text-[11.5px] text-emerald-800">
-                          Setiap peserta memiliki nomor sertifikat, QR Code, dan
-                          Barcode unik yang dapat dipindai untuk tracking
-                          keaslian.
+                          Setiap peserta serta {practitionerRole} memiliki nomor
+                          sertifikat, QR Code, dan Barcode unik yang dapat
+                          dipindai untuk tracking keaslian.
                         </p>
                       </div>
                       <Link
@@ -1702,6 +1794,16 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                                 <span className="text-[13px] font-bold text-[#0f172a]">
                                   {cert.peserta_nama}
                                 </span>
+                                {cert.recipient_role &&
+                                cert.recipient_role !== "peserta" ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10.5px] font-bold capitalize">
+                                    {cert.recipient_role}
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[10.5px] font-semibold">
+                                    Peserta
+                                  </span>
+                                )}
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10.5px] font-bold">
                                   {cert.jp_earned} JP
                                 </span>
@@ -1753,6 +1855,10 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
               <div className="flex flex-col gap-5">
                 <MeetingListSection
                   sessionId={sessionId}
+                  session={session}
+                  currentUserNip={currentUser?.nip}
+                  onRefreshSession={loadSessionData}
+                  onToast={showToast}
                   meetings={meetings}
                   filledMeetings={completedMeetings}
                   totalMeetings={totalMeetings}
@@ -1767,7 +1873,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                   practitionerRole={practitionerRole}
                   sessionStatus={session?.status}
                   verifikatorName={session?.atasan_nama || "Atasan Langsung"}
-                  onViewDetail={(m) => setSelectedMeetingDetail(m)}
+                  myJpSummary={myJpSummary}
                   onDeleteDraft={handleDeleteDraft}
                   onDeleteOwnReport={(m) => handleDeleteReport(m)}
                   onEditMeeting={isAdmin ? handleOpenEditMeeting : undefined}
@@ -1822,6 +1928,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                   sessionId={sessionId}
                   currentUserId={currentUser?.id}
                   currentUserName={currentUser?.full_name}
+                  sessionStatus={session?.status}
                   currentUserRoleLabel={
                     isAdmin
                       ? "Admin"
@@ -2084,6 +2191,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
           isCompleted={isSessionCompleted}
           isEditMode={Boolean(editingMeeting)}
           editMeetingNumber={editingMeeting?.number}
+          employeeMonthlyJp={myJpSummary?.monthly_jp ?? 0}
+          employeeMonthlyMaxJp={myJpSummary?.max_monthly_jp ?? 4}
           onClose={() => {
             setShowAddMeetingModal(false);
             setEditingMeeting(null);

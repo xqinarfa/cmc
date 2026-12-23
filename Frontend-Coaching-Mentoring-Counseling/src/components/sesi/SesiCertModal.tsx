@@ -5,11 +5,22 @@ import { SessionItem } from "@/lib/sessionData";
 
 interface SesiCertModalProps {
   session: SessionItem | null;
+  recipientName?: string;
   onClose: () => void;
   onDownload: () => void;
 }
 
-export default function SesiCertModal({ session, onClose, onDownload }: SesiCertModalProps) {
+export default function SesiCertModal({
+  session,
+  recipientName,
+  onClose,
+  onDownload,
+}: SesiCertModalProps) {
+  const approvedJp = session
+    ? Math.min(4, Math.max(0, session.currentJp ?? session.targetJp ?? 4))
+    : 0;
+  const displayRecipient =
+    recipientName?.trim() || session?.pesertaName || "Peserta Sesi";
   return (
     <AnimatePresence>
       {session && (
@@ -70,9 +81,10 @@ export default function SesiCertModal({ session, onClose, onDownload }: SesiCert
                 </h4>
 
                 <p className="text-xs text-slate-600 mt-3 leading-relaxed max-w-sm mx-auto">
-                  Diberikan secara sah kepada <strong>Andi Pratama, S.T.</strong> atas komitmen menyelesaikan program{" "}
+                  Diberikan secara sah kepada <strong>{displayRecipient}</strong> atas komitmen menyelesaikan program{" "}
                   <strong>{session.category}</strong> dengan bobot total{" "}
-                  <strong>{session.targetJp} Jam Pelajaran (JP)</strong>.
+                  <strong>{approvedJp} Jam Pelajaran (JP)</strong>{" "}
+                  <span className="text-slate-500">(maks. 4 JP/orang/bulan lintas sesi)</span>.
                 </p>
 
                 <div className="mt-5 pt-3 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-600">

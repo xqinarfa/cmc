@@ -939,6 +939,45 @@ func (mr *MockSessionRepositoryMockRecorder) ListCertificatesForUser(ctx, isAdmi
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCertificatesForUser", reflect.TypeOf((*MockSessionRepository)(nil).ListCertificatesForUser), ctx, isAdmin, userID, nip)
 }
 
+func (m *MockSessionRepository) SumApprovedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SumApprovedMonthlyJPByNIP", ctx, nip, yearMonth, excludeSessionID)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionRepositoryMockRecorder) SumApprovedMonthlyJPByNIP(ctx, nip, yearMonth, excludeSessionID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SumApprovedMonthlyJPByNIP", reflect.TypeOf((*MockSessionRepository)(nil).SumApprovedMonthlyJPByNIP), ctx, nip, yearMonth, excludeSessionID)
+}
+
+func (m *MockSessionRepository) SumCommittedMonthlyJPByNIP(ctx context.Context, nip string, yearMonth string, excludeSessionID uuid.UUID, beforeCreatedAt time.Time) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SumCommittedMonthlyJPByNIP", ctx, nip, yearMonth, excludeSessionID, beforeCreatedAt)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionRepositoryMockRecorder) SumCommittedMonthlyJPByNIP(ctx, nip, yearMonth, excludeSessionID, beforeCreatedAt interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SumCommittedMonthlyJPByNIP", reflect.TypeOf((*MockSessionRepository)(nil).SumCommittedMonthlyJPByNIP), ctx, nip, yearMonth, excludeSessionID, beforeCreatedAt)
+}
+
+func (m *MockSessionRepository) GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetEmployeeJPSummaryByNIP", ctx, nip, year, yearMonth)
+	ret0, _ := ret[0].(*sessiondomain.EmployeeJPSummary)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionRepositoryMockRecorder) GetEmployeeJPSummaryByNIP(ctx, nip, year, yearMonth interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEmployeeJPSummaryByNIP", reflect.TypeOf((*MockSessionRepository)(nil).GetEmployeeJPSummaryByNIP), ctx, nip, year, yearMonth)
+}
+
 func (m *MockSessionRepository) FindCertificateByCodeAndTrackScan(ctx context.Context, code string) (*sessiondomain.SessionCertificate, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FindCertificateByCodeAndTrackScan", ctx, code)
@@ -1679,6 +1718,32 @@ func (m *MockSessionUsecase) VerifyCertificateByCode(ctx context.Context, code s
 func (mr *MockSessionUsecaseMockRecorder) VerifyCertificateByCode(ctx, code interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VerifyCertificateByCode", reflect.TypeOf((*MockSessionUsecase)(nil).VerifyCertificateByCode), ctx, code)
+}
+
+func (m *MockSessionUsecase) GetMyJPSummary(ctx context.Context, currentUserID uuid.UUID, role userdomain.Role, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetMyJPSummary", ctx, currentUserID, role, year, yearMonth)
+	ret0, _ := ret[0].(*sessiondomain.EmployeeJPSummary)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionUsecaseMockRecorder) GetMyJPSummary(ctx, currentUserID, role, year, yearMonth interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMyJPSummary", reflect.TypeOf((*MockSessionUsecase)(nil).GetMyJPSummary), ctx, currentUserID, role, year, yearMonth)
+}
+
+func (m *MockSessionUsecase) GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetEmployeeJPSummaryByNIP", ctx, nip, year, yearMonth)
+	ret0, _ := ret[0].(*sessiondomain.EmployeeJPSummary)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionUsecaseMockRecorder) GetEmployeeJPSummaryByNIP(ctx, nip, year, yearMonth interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEmployeeJPSummaryByNIP", reflect.TypeOf((*MockSessionUsecase)(nil).GetEmployeeJPSummaryByNIP), ctx, nip, year, yearMonth)
 }
 
 func (m *MockSessionUsecase) SetNotificationCallback(cb func(notif *sessiondomain.UserNotification)) {

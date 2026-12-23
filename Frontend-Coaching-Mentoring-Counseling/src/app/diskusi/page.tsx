@@ -553,6 +553,7 @@ export default function DiskusiPage() {
                   currentUserName={currentUserDisplayName}
                   currentUserRoleLabel={currentUserRoleLabel}
                   practitionerRole={selectedTypeMeta.practitionerRole}
+                  sessionStatus={selectedSession.status}
                   fillHeight
                 />
               </div>

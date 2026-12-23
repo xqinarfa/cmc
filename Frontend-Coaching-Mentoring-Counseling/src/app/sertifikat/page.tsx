@@ -172,13 +172,22 @@ export default function SertifikatPage() {
             ? certsResult.value
             : [];
 
-        if (persistedCerts.length > 0) {
-          const uniqueItems = mapApiCertificatesToItems(
-            persistedCerts,
-            sessionsList,
-            user,
+        if (certsResult.status === "fulfilled") {
+          const validCerts = persistedCerts.filter(
+            (c) => typeof c.jp_earned !== "number" || c.jp_earned > 0,
           );
-          setDbCertificates(uniqueItems);
+          if (validCerts.length > 0) {
+            const uniqueItems = mapApiCertificatesToItems(
+              validCerts,
+              sessionsList,
+              user,
+            );
+            setDbCertificates(uniqueItems);
+          } else {
+            // Jika Backend tidak menerbitkan sertifikat (mis. karena kuota 4 JP/bulan sudah penuh),
+            // jangan membuat sertifikat palsu di frontend.
+            setDbCertificates([]);
+          }
         } else if (sessionsList.length > 0) {
           const realCerts = buildCertificatesFromDatabase(sessionsList, user);
           setDbCertificates(realCerts);
@@ -274,9 +283,18 @@ export default function SertifikatPage() {
       });
   }, [rawCertificates, activeCategory, searchQuery, sortBy]);
 
-  // Aggregate stats
+  // Aggregate stats — hanya hitung JP milik akun pengguna saat ini agar Coach/Verifikator
+  // tidak ikut menjumlahkan JP sertifikat milik peserta lain dalam sesi yang sama.
+  const myNipNormalized = (currentUser?.nip || "").trim().toLowerCase();
+  const myPersonalCertificates = myNipNormalized
+    ? rawCertificates.filter(
+        (c) =>
+          !c.recipient?.nip ||
+          c.recipient.nip.trim().toLowerCase() === myNipNormalized,
+      )
+    : rawCertificates;
   const totalCertificates = rawCertificates.length;
-  const totalJp = rawCertificates.reduce(
+  const totalJp = myPersonalCertificates.reduce(
     (acc, curr) => acc + (curr.category !== "kumulatif" ? curr.jp : 0),
     0,
   );

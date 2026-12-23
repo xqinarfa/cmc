@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FilterTab, SessionItem } from "@/lib/sessionData";
-import { JpProgressSummary, calculateJpSummary } from "@/lib/jpCalculations";
+import {
+  JpProgressSummary,
+  calculateJpSummary,
+  MAX_MONTHLY_JP_PER_PERSON,
+} from "@/lib/jpCalculations";
+import { fetchMyJpSummary, type ApiEmployeeJPSummary } from "@/lib/api";
 
 interface SesiJpProgressCardProps {
   activeTab: FilterTab;
@@ -12,6 +17,8 @@ interface SesiJpProgressCardProps {
   countBerlangsung?: number;
   sessions?: SessionItem[];
   jpSummary?: JpProgressSummary;
+  currentUserNip?: string;
+  employeeJpSummary?: ApiEmployeeJPSummary | null;
 }
 
 export default function SesiJpProgressCard({
@@ -21,10 +28,81 @@ export default function SesiJpProgressCard({
   countBerlangsung,
   sessions = [],
   jpSummary,
+  currentUserNip,
+  employeeJpSummary: initialEmployeeJp,
 }: SesiJpProgressCardProps) {
   const [showJpBreakdown, setShowJpBreakdown] = useState(false);
+  const [employeeJp, setEmployeeJp] = useState<ApiEmployeeJPSummary | null>(
+    initialEmployeeJp ?? null,
+  );
 
-  const summary = jpSummary || calculateJpSummary(sessions);
+  useEffect(() => {
+    if (initialEmployeeJp !== undefined) {
+      setEmployeeJp(initialEmployeeJp);
+      return;
+    }
+    let mounted = true;
+    fetchMyJpSummary()
+      .then((res) => {
+        if (mounted && res) setEmployeeJp(res);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [initialEmployeeJp]);
+
+  const fallbackSummary =
+    jpSummary || calculateJpSummary(sessions, 20, currentUserNip);
+
+  const summary: JpProgressSummary = employeeJp
+    ? {
+        ...fallbackSummary,
+        totalJp: employeeJp.annual_jp,
+        monthlyJp: employeeJp.monthly_jp,
+        monthlyMaxJp: employeeJp.max_monthly_jp || MAX_MONTHLY_JP_PER_PERSON,
+        targetJp: employeeJp.target_annual_jp || 20,
+        sisaJp: employeeJp.remaining_annual_jp,
+        percentage: Math.min(
+          100,
+          Math.round(
+            (employeeJp.annual_jp / (employeeJp.target_annual_jp || 20)) * 100,
+          ),
+        ),
+        coachingJp: employeeJp.coaching_jp,
+        mentoringJp: employeeJp.mentoring_jp,
+        counselingJp: employeeJp.counseling_jp,
+        coachingWidth: Math.min(
+          100,
+          (employeeJp.coaching_jp / (employeeJp.target_annual_jp || 20)) * 100,
+        ),
+        mentoringWidth: Math.min(
+          Math.max(
+            0,
+            100 -
+              (employeeJp.coaching_jp / (employeeJp.target_annual_jp || 20)) *
+                100,
+          ),
+          (employeeJp.mentoring_jp / (employeeJp.target_annual_jp || 20)) * 100,
+        ),
+        counselingWidth: Math.min(
+          Math.max(
+            0,
+            100 -
+              ((employeeJp.coaching_jp + employeeJp.mentoring_jp) /
+                (employeeJp.target_annual_jp || 20)) *
+                100,
+          ),
+          (employeeJp.counseling_jp / (employeeJp.target_annual_jp || 20)) *
+            100,
+        ),
+      }
+    : fallbackSummary;
+
+  const isMonthlyQuotaFull =
+    employeeJp?.is_monthly_quota_reached ??
+    summary.monthlyJp >= summary.monthlyMaxJp;
+  const currentYear = employeeJp?.year || new Date().getFullYear();
 
   const displayCountPerluTindakan =
     countPerluTindakan !== undefined ? countPerluTindakan : summary.countPerluTindakan;
@@ -40,14 +118,19 @@ export default function SesiJpProgressCard({
     >
       {/* Left Progress Section (Goal-Gradient Effect) */}
       <div className="flex-1 w-full min-w-0 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11.5px] font-bold tracking-[0.6px] uppercase text-[#64748b]">
-              Capaian Jam Pelajaran (JP) 2026
+              Capaian Jam Pelajaran (JP) {currentYear}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10.5px]">
               Target SKP
             </span>
+            {isMonthlyQuotaFull && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10.5px]">
+                Kuota Bulan Ini Penuh ({summary.monthlyJp}/{summary.monthlyMaxJp} JP)
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -68,16 +151,60 @@ export default function SesiJpProgressCard({
           </button>
         </div>
 
-        {/* Real Numbers: Capaian / Target JP with Percentage Badge */}
-        <div className="flex items-baseline gap-2">
-          <span className="text-[34px] font-extrabold text-[#0f172a] leading-none tracking-[-1px]">
-            {summary.totalJp}
-          </span>
-          <span className="text-[22px] text-[#94a3b8] font-light">/</span>
-          <span className="text-[20px] font-semibold text-[#64748b]">{summary.targetJp}</span>
-          <span className="text-[13.5px] font-semibold text-[#64748b] ml-0.5">JP</span>
+        {/* Real Numbers: Jumlah JP / JP Bulan Ini / Target JP */}
+        <div className="flex items-end flex-wrap gap-x-3 gap-y-2">
+          <div className="flex flex-col">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.4px] text-[#64748b]">
+              Jumlah JP
+            </span>
+            <div className="flex items-baseline gap-1 mt-0.5">
+              <span className="text-[32px] font-extrabold text-[#0f172a] leading-none tracking-[-1px] tabular-nums">
+                {summary.totalJp}
+              </span>
+              <span className="text-[12px] font-semibold text-[#64748b]">JP</span>
+            </div>
+          </div>
+
+          <span className="text-[22px] text-[#cbd5e1] font-light leading-none pb-1 select-none">/</span>
+
+          <div className="flex flex-col">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.4px] text-[#64748b]">
+              JP Bulan Ini ({summary.currentMonthLabel})
+            </span>
+            <div className="flex items-baseline gap-1 mt-0.5">
+              <span
+                className={`text-[24px] font-extrabold leading-none tracking-[-0.5px] tabular-nums ${
+                  isMonthlyQuotaFull
+                    ? "text-[#067647]"
+                    : summary.monthlyJp > 0
+                      ? "text-[#1e5fa8]"
+                      : "text-[#334155]"
+                }`}
+              >
+                {summary.monthlyJp}
+              </span>
+              <span className="text-[12px] font-semibold text-[#64748b]">
+                / {summary.monthlyMaxJp} JP
+              </span>
+            </div>
+          </div>
+
+          <span className="text-[22px] text-[#cbd5e1] font-light leading-none pb-1 select-none">/</span>
+
+          <div className="flex flex-col">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.4px] text-[#64748b]">
+              Target JP
+            </span>
+            <div className="flex items-baseline gap-1 mt-0.5">
+              <span className="text-[24px] font-bold text-[#475569] leading-none tracking-[-0.5px] tabular-nums">
+                {summary.targetJp}
+              </span>
+              <span className="text-[12px] font-semibold text-[#64748b]">JP</span>
+            </div>
+          </div>
+
           <span
-            className={`ml-2 px-2.5 py-0.5 rounded-full font-bold text-[11.5px] border inline-flex items-center gap-1 ${
+            className={`ml-1 mb-0.5 px-2.5 py-0.5 rounded-full font-bold text-[11.5px] border inline-flex items-center gap-1 ${
               summary.percentage >= 100
                 ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                 : summary.percentage > 0
@@ -86,7 +213,7 @@ export default function SesiJpProgressCard({
             }`}
           >
             {summary.percentage > 0 ? (
-              <svg className="size-3 text-emerald-600" fill="none" viewBox="0 0 24 24" strokeWidth="3">
+              <svg className="size-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
             ) : null}
@@ -139,13 +266,12 @@ export default function SesiJpProgressCard({
               transition={{ duration: 0.25, ease: "easeInOut" }}
               className="overflow-hidden"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11.5px] mt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11.5px] mt-1">
                 <div className="flex items-center gap-2.5 bg-white p-2 rounded-md border border-slate-200/80 shadow-2xs">
                   <span className="size-3 rounded-full bg-[#0a2540] shrink-0" />
                   <div>
                     <span className="text-slate-500 block text-[11px]">Coaching:</span>
                     <strong className="text-slate-900 font-bold text-[13px]">{summary.coachingJp} JP</strong>
-                    <span className="text-slate-400 text-[10px] ml-1">(target {summary.coachingTarget} JP)</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 bg-white p-2 rounded-md border border-slate-200/80 shadow-2xs">
@@ -153,7 +279,13 @@ export default function SesiJpProgressCard({
                   <div>
                     <span className="text-slate-500 block text-[11px]">Mentoring:</span>
                     <strong className="text-slate-900 font-bold text-[13px]">{summary.mentoringJp} JP</strong>
-                    <span className="text-slate-400 text-[10px] ml-1">(target {summary.mentoringTarget} JP)</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 bg-white p-2 rounded-md border border-slate-200/80 shadow-2xs">
+                  <span className="size-3 rounded-full bg-[#6366f1] shrink-0" />
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Counseling:</span>
+                    <strong className="text-slate-900 font-bold text-[13px]">{summary.counselingJp} JP</strong>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 bg-emerald-50/60 p-2 rounded-md border border-emerald-200/80 shadow-2xs">
@@ -165,16 +297,19 @@ export default function SesiJpProgressCard({
                   <div>
                     <span className="text-emerald-800 block text-[11px] font-medium">Sisa Target:</span>
                     {summary.sisaJp > 0 ? (
-                      <>
-                        <strong className="text-emerald-900 font-bold text-[13px]">{summary.sisaJp} JP lagi</strong>
-                        <span className="text-emerald-700 text-[10px] ml-1">(menuju 100%)</span>
-                      </>
+                      <strong className="text-emerald-900 font-bold text-[13px]">{summary.sisaJp} JP lagi</strong>
                     ) : (
                       <strong className="text-emerald-900 font-bold text-[13px]">Target Terpenuhi!</strong>
                     )}
                   </div>
                 </div>
               </div>
+              {employeeJp && employeeJp.practitioner_jp > 0 && (
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Rincian peran: <strong>{employeeJp.peserta_jp} JP Peserta</strong> ·{" "}
+                  <strong>{employeeJp.practitioner_jp} JP Coach/Mentor/Consultant</strong> (maks. 4 JP/orang/bulan lintas sesi).
+                </p>
+              )}
             </motion.div>
           ) : (
             /* Context Helper with Real Data */

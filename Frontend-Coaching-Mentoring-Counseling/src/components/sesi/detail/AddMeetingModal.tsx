@@ -23,6 +23,8 @@ interface AddMeetingModalProps {
   isCompleted?: boolean;
   isEditMode?: boolean;
   editMeetingNumber?: number;
+  employeeMonthlyJp?: number;
+  employeeMonthlyMaxJp?: number;
 }
 
 export function AddMeetingModal({
@@ -45,6 +47,8 @@ export function AddMeetingModal({
   isCompleted = false,
   isEditMode = false,
   editMeetingNumber,
+  employeeMonthlyJp = 0,
+  employeeMonthlyMaxJp = 4,
 }: AddMeetingModalProps) {
   // Check if selected date exceeds max 2 meetings per month
   const parseYearMonth = (dStr?: string): string => {
@@ -62,10 +66,20 @@ export function AddMeetingModal({
 
   const selectedMonth =
     parseYearMonth(date) || new Date().toISOString().slice(0, 7);
+  const currentMonthStr = new Date().toISOString().slice(0, 7);
   const meetingsInSelectedMonth = existingDates.filter(
     (d) => parseYearMonth(d) === selectedMonth,
   ).length;
-  const isMonthLimitExceeded = !isEditMode && Boolean(date && meetingsInSelectedMonth >= 2);
+  const isEmployeeMonthlyQuotaFull =
+    !isEditMode &&
+    selectedMonth === currentMonthStr &&
+    employeeMonthlyJp >= employeeMonthlyMaxJp;
+  const isSessionLimitExceeded = !isEditMode && meetingCount >= 2;
+  const isMonthLimitExceeded = Boolean(date && meetingsInSelectedMonth >= 2);
+  const showJpQuotaWarning =
+    isEmployeeMonthlyQuotaFull ||
+    isSessionLimitExceeded ||
+    isMonthLimitExceeded;
 
   return (
     <AnimatePresence>
@@ -146,10 +160,10 @@ export function AddMeetingModal({
                 </div>
               )}
 
-              {isMonthLimitExceeded && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-800 flex items-start gap-2">
+              {showJpQuotaWarning && (
+                <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs text-amber-900 flex items-start gap-2">
                   <svg
-                    className="size-4 shrink-0 text-red-600 mt-0.5"
+                    className="size-4 shrink-0 text-amber-600 mt-0.5"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -162,9 +176,30 @@ export function AddMeetingModal({
                     />
                   </svg>
                   <span>
-                    Sudah terdapat {meetingsInSelectedMonth} pertemuan pada
-                    bulan <strong>{selectedMonth}</strong>. Maksimal adalah 2
-                    pertemuan per bulan. Silakan pilih bulan lain.
+                    <strong className="font-bold">Peringatan Batas JP:</strong>{" "}
+                    {isEmployeeMonthlyQuotaFull ? (
+                      <>
+                        Kuota JP Bulanan Anda pada bulan{" "}
+                        <strong>{selectedMonth}</strong> sudah terpenuhi (
+                        <strong>
+                          {employeeMonthlyJp}/{employeeMonthlyMaxJp} JP
+                        </strong>{" "}
+                        dari sesi lain yang disetujui).
+                      </>
+                    ) : isSessionLimitExceeded ? (
+                      <>
+                        Sesi ini sudah memiliki{" "}
+                        <strong>{meetingCount} pertemuan (maks. 4 JP/sesi)</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Pada bulan <strong>{selectedMonth}</strong> sudah terdapat{" "}
+                        <strong>{meetingsInSelectedMonth} pertemuan (4 JP)</strong>.
+                      </>
+                    )}{" "}
+                    Anda tetap dapat menjadwalkan pertemuan ini, namun{" "}
+                    <strong>JP pertemuan tambahan tidak dihitung (0 JP)</strong>{" "}
+                    dalam sertifikat (maks. 4 JP/sesi &amp; 4 JP/orang/bulan lintas sesi).
                   </span>
                 </div>
               )}
@@ -250,9 +285,7 @@ export function AddMeetingModal({
               </button>
               <button
                 type="submit"
-                disabled={
-                  !isEditMode && (isMonthLimitExceeded || !isVerified || isCompleted)
-                }
+                disabled={!isEditMode && (!isVerified || isCompleted)}
                 className="h-9 px-4 rounded-lg bg-[#0a2540] text-white text-xs font-semibold hover:bg-[#13396b] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 title={
                   isEditMode

@@ -583,6 +583,7 @@ export default function DashboardPage() {
             showJpBreakdown={showJpBreakdown}
             onToggleJpBreakdown={() => setShowJpBreakdown(!showJpBreakdown)}
             sessions={jpSessions}
+            currentUserNip={currentUserIdentity?.nip}
           />
         </div>
 

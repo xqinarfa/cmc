@@ -85,7 +85,7 @@ export const DEFAULT_HELP_CENTER_CONFIG: HelpCenterConfig = {
       statusBadge: "Berlangsung",
       badgeTone: "emerald",
       description:
-        "Peserta, Coach/Mentor/Consultant, maupun Moderator dapat menjadwalkan dan mencatat laporan pertemuan (1 pertemuan = 2 JP, maks. 2 pertemuan/bulan per jenis kegiatan).",
+        "Peserta, Coach/Mentor/Consultant, maupun Moderator dapat menjadwalkan dan mencatat laporan pertemuan (1 pertemuan = 2 JP, maks. 2 pertemuan/bulan = 4 JP per orang lintas sesi).",
     },
     {
       id: "stage-4",
@@ -295,7 +295,7 @@ export const DEFAULT_HELP_CENTER_CONFIG: HelpCenterConfig = {
       question:
         "Bagaimana perhitungan Jam Pelajaran (JP) dan batas pertemuan per bulan?",
       answer:
-        "Setiap 1 kali pertemuan yang tercatat bernilai 2 JP, dengan batas maksimal 2 pertemuan per bulan untuk setiap jenis kegiatan (Coaching, Mentoring, atau Counseling). JP diakui pada sertifikat resmi setelah disetujui Verifikator.",
+        "Setiap 1 kali pertemuan yang tercatat bernilai 2 JP, dengan batas maksimal 2 kali pertemuan per bulan per sesi dan maksimal 4 JP per orang per bulan lintas seluruh sesi yang disetujui Verifikator untuk penerbitan sertifikat.",
     },
     {
       id: "certificate-verify",

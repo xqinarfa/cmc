@@ -2,6 +2,10 @@
 
 import type { ApiSession, ApiMeeting } from "./sessions";
 import type { SessionItem, Meeting } from "@/lib/sessionData";
+import {
+  calculateMeetingJpEligibility,
+  MAX_MONTHLY_JP_PER_PERSON,
+} from "@/lib/jpCalculations";
 
 // ─── Status Mapping ────────────────────────────────────────────────────────
 
@@ -188,6 +192,45 @@ export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
             ? s.practitioner_decided_by || practitionerName || practitionerRole
             : undefined;
 
+  // Hitung JP sesi sesuai regulasi: 1 pertemuan = 2 JP, maks. 2 pertemuan/bulan = maks. 4 JP
+  const meetingSource =
+    s.pertemuan_list && s.pertemuan_list.length > 0
+      ? s.pertemuan_list.map((p) => ({
+          id: p.id,
+          meeting_number: p.meeting_number,
+          scheduled_date: p.scheduled_date,
+          status: p.status,
+          isCompleted:
+            p.status === "completed" ||
+            p.status === "lengkap" ||
+            (p.catatan_list?.length ?? 0) > 0,
+        }))
+      : (s.meetings || []).map((m) => ({
+          id: m.id,
+          meeting_number: m.meeting_number,
+          scheduled_date: m.scheduled_date,
+          status: m.status,
+        }));
+
+  const meetingEligibility =
+    meetingSource.length > 0
+      ? calculateMeetingJpEligibility(meetingSource)
+      : null;
+
+  const computedCurrentJp =
+    meetingEligibility && meetingEligibility.totalCompletedMeetings > 0
+      ? meetingEligibility.eligibleJp
+      : Math.min(MAX_MONTHLY_JP_PER_PERSON, Math.max(0, s.current_jp ?? 0));
+
+  const participantNips = Array.from(
+    new Set(
+      [
+        ...(s.peserta_list || []).map((p) => p.nip?.trim()).filter(Boolean),
+        s.client?.nip?.trim(),
+      ].filter((v): v is string => Boolean(v)),
+    ),
+  );
+
   return {
     id: s.id,
     category: getCategory(s.type),
@@ -200,8 +243,8 @@ export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
     timeLabel: timeInfo.label,
     timeValue: timeInfo.value,
     token: s.token,
-    currentJp: s.current_jp ?? 0,
-    targetJp: s.target_jp ?? 0,
+    currentJp: computedCurrentJp,
+    targetJp: MAX_MONTHLY_JP_PER_PERSON,
     alertType: (s.alert_type as "amber" | "red" | "blue") || defaultAlertType,
     alertText: s.alert_text || defaultAlertText,
     alertAuthor: s.alert_author || defaultAlertAuthor,
@@ -211,12 +254,16 @@ export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
     pesertaCount: s.peserta_list?.length || (s.session_format === "1-on-group" ? 2 : 1),
     pesertaName,
     pesertaNip,
+    participantNips,
     rawStatus: s.status,
     practitionerId: s.practitioner_id || s.practitioner?.id,
     practitionerNip: s.practitioner?.nip?.trim() || undefined,
     practitionerDecision: s.practitioner_decision,
     practitionerNote: s.practitioner_note,
     practitionerDecidedBy: s.practitioner_decided_by,
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+    scheduledAt: s.scheduled_at,
   };
 }
 

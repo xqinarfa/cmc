@@ -37,12 +37,16 @@ export interface SessionItem {
   pesertaCount?: number;
   pesertaName?: string;
   pesertaNip?: string;
+  participantNips?: string[];
   rawStatus?: string;
   practitionerId?: string;
   practitionerNip?: string;
   practitionerDecision?: string;
   practitionerNote?: string;
   practitionerDecidedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  scheduledAt?: string;
 }
 
 export const SESSIONS_DATA: SessionItem[] = [

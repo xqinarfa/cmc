@@ -18,6 +18,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -46,6 +47,7 @@ interface SessionLiveChatCardProps {
   currentUserName?: string;
   currentUserRoleLabel?: string;
   practitionerRole?: string;
+  sessionStatus?: string;
   fillHeight?: boolean;
 }
 
@@ -184,8 +186,29 @@ function SessionLiveChatCardInner({
   currentUserName = "Anda",
   currentUserRoleLabel = "Peserta",
   practitionerRole = "Coach",
+  sessionStatus,
   fillHeight = false,
 }: SessionLiveChatCardProps) {
+  const normalizedStatus = (sessionStatus || "").toLowerCase();
+  const isChatClosed =
+    normalizedStatus === "awaiting_participant_result" ||
+    normalizedStatus === "pending" ||
+    normalizedStatus === "completed" ||
+    normalizedStatus === "cancelled" ||
+    normalizedStatus === "declined";
+
+  const closedReasonText =
+    normalizedStatus === "awaiting_participant_result"
+      ? `Diskusi ditutup karena ${practitionerRole} telah mengajukan penyelesaian sesi. Riwayat diskusi tetap dapat dibaca.`
+      : normalizedStatus === "pending"
+        ? "Diskusi ditutup karena sesi sedang menunggu persetujuan akhir Verifikator. Riwayat diskusi tetap dapat dibaca."
+        : normalizedStatus === "completed"
+          ? "Diskusi ditutup karena sesi telah selesai dan disetujui Verifikator. Riwayat diskusi tetap dapat dibaca."
+          : normalizedStatus === "cancelled"
+            ? "Diskusi ditutup karena sesi telah dibatalkan."
+            : normalizedStatus === "declined"
+              ? `Diskusi ditutup karena pengajuan sesi ditolak oleh ${practitionerRole}.`
+              : "";
   const { messages, loading, sending, errorMsg } = useSessionChatRoom(
     sessionId,
     currentUserId,
@@ -1358,80 +1381,96 @@ function SessionLiveChatCardInner({
         aria-label="Unggah media"
       />
 
-      {/* Rich Attachment Toolbar + Composer */}
-      <div className="bg-white border-t border-[#eef1f5]">
-        <div className="px-3.5 pt-2.5 flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => docInputRef.current?.click()}
-            className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[11.5px] font-semibold text-[#334155] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Lampirkan dokumen (PDF, Word, Excel, PPT, ZIP)"
-          >
-            <Paperclip className="size-3.5 text-slate-600" strokeWidth={2} />
-            <span>Dokumen</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => mediaInputRef.current?.click()}
-            className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[11.5px] font-semibold text-[#334155] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Lampirkan foto, video, atau audio"
-          >
-            <ImageIcon className="size-3.5 text-slate-600" strokeWidth={2} />
-            <span>Media</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowPollCreator((v) => !v);
-              setPendingFile(null);
-            }}
-            className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              showPollCreator
-                ? "bg-[#0a2540] text-white shadow-2xs"
-                : "bg-slate-100 hover:bg-slate-200/80 text-[#334155]"
-            }`}
-            title="Buat polling diskusi"
-          >
-            <BarChart3
-              className={`size-3.5 ${
-                showPollCreator ? "text-white" : "text-slate-600"
-              }`}
-              strokeWidth={2}
-            />
-            <span>Polling</span>
-          </button>
+      {/* Rich Attachment Toolbar + Composer OR Closed Lock Banner */}
+      {isChatClosed ? (
+        <div className="bg-slate-50 border-t border-[#e2e6eb] px-4 py-3.5 flex items-center gap-2.5 text-slate-600">
+          <div className="size-8 rounded-lg bg-slate-200/80 text-slate-600 flex items-center justify-center shrink-0">
+            <Lock className="size-4" strokeWidth={2.2} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-800">
+              Ruang Diskusi Ditutup
+            </p>
+            <p className="text-[11.5px] text-slate-600 leading-snug">
+              {closedReasonText}
+            </p>
+          </div>
         </div>
+      ) : (
+        <div className="bg-white border-t border-[#eef1f5]">
+          <div className="px-3.5 pt-2.5 flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => docInputRef.current?.click()}
+              className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[11.5px] font-semibold text-[#334155] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Lampirkan dokumen (PDF, Word, Excel, PPT, ZIP)"
+            >
+              <Paperclip className="size-3.5 text-slate-600" strokeWidth={2} />
+              <span>Dokumen</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => mediaInputRef.current?.click()}
+              className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[11.5px] font-semibold text-[#334155] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Lampirkan foto, video, atau audio"
+            >
+              <ImageIcon className="size-3.5 text-slate-600" strokeWidth={2} />
+              <span>Media</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowPollCreator((v) => !v);
+                setPendingFile(null);
+              }}
+              className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showPollCreator
+                  ? "bg-[#0a2540] text-white shadow-2xs"
+                  : "bg-slate-100 hover:bg-slate-200/80 text-[#334155]"
+              }`}
+              title="Buat polling diskusi"
+            >
+              <BarChart3
+                className={`size-3.5 ${
+                  showPollCreator ? "text-white" : "text-slate-600"
+                }`}
+                strokeWidth={2}
+              />
+              <span>Polling</span>
+            </button>
+          </div>
 
-        <form onSubmit={handleSend} className="p-3.5 pt-2.5 flex items-end gap-2">
-          <textarea
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              pendingFile
-                ? "Tambahkan keterangan lampiran (opsional)..."
-                : "Tulis pesan diskusi... (Enter untuk kirim)"
-            }
-            aria-label="Tulis pesan diskusi"
-            maxLength={2000}
-            className="flex-1 min-h-[38px] max-h-[96px] resize-none rounded-[8px] border border-[#dce1e7] bg-[#f8fafc] focus:bg-white px-3 py-2 text-[12.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#0a2540] transition-colors"
-          />
-          <button
-            type="submit"
-            disabled={(!draft.trim() && !pendingFile) || sending || !sessionId}
-            aria-label="Kirim pesan"
-            className="h-[38px] px-3.5 rounded-[8px] bg-[#0a2540] hover:bg-[#13396b] text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 shadow-2xs"
-          >
-            {sending ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Send className="size-3.5" strokeWidth={2.2} />
-            )}
-            <span>{sending ? "Mengirim..." : "Kirim"}</span>
-          </button>
-        </form>
-      </div>
+          <form onSubmit={handleSend} className="p-3.5 pt-2.5 flex items-end gap-2">
+            <textarea
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                pendingFile
+                  ? "Tambahkan keterangan lampiran (opsional)..."
+                  : "Tulis pesan diskusi... (Enter untuk kirim)"
+              }
+              aria-label="Tulis pesan diskusi"
+              maxLength={2000}
+              className="flex-1 min-h-[38px] max-h-[96px] resize-none rounded-[8px] border border-[#dce1e7] bg-[#f8fafc] focus:bg-white px-3 py-2 text-[12.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#0a2540] transition-colors"
+            />
+            <button
+              type="submit"
+              disabled={(!draft.trim() && !pendingFile) || sending || !sessionId}
+              aria-label="Kirim pesan"
+              className="h-[38px] px-3.5 rounded-[8px] bg-[#0a2540] hover:bg-[#13396b] text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 shadow-2xs"
+            >
+              {sending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Send className="size-3.5" strokeWidth={2.2} />
+              )}
+              <span>{sending ? "Mengirim..." : "Kirim"}</span>
+            </button>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

@@ -4,6 +4,12 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { AppNavbar, AppFooter } from "@/components/common";
+import {
+  extractMonthKey,
+  JP_PER_MEETING,
+  MAX_MEETINGS_PER_MONTH,
+  MAX_MEETINGS_PER_SESSION,
+} from "@/lib/jpCalculations";
 import { SesiToast } from "@/components/sesi";
 import {
   CatatPertemuanHero,
@@ -410,6 +416,30 @@ function CatatPertemuanContent() {
                 setRencanaTindakLanjut(existingNote.rencana_tindak_lanjut);
               if (existingNote.target_waktu)
                 setTargetWaktu(existingNote.target_waktu);
+              if (existingNote.action_learning_files) {
+                try {
+                  const parsed = JSON.parse(existingNote.action_learning_files);
+                  if (Array.isArray(parsed)) {
+                    setActionLearningFiles(
+                      parsed.map((x) =>
+                        typeof x === "string" ? x : JSON.stringify(x),
+                      ),
+                    );
+                  }
+                } catch {}
+              }
+              if (existingNote.bukti_foto_files) {
+                try {
+                  const parsed = JSON.parse(existingNote.bukti_foto_files);
+                  if (Array.isArray(parsed)) {
+                    setBuktiFotoFiles(
+                      parsed.map((x) =>
+                        typeof x === "string" ? x : JSON.stringify(x),
+                      ),
+                    );
+                  }
+                } catch {}
+              }
             } else if (existingMeeting?.summary) {
               const sections = existingMeeting.summary.split("\n\n");
               for (const sec of sections) {
@@ -624,6 +654,28 @@ function CatatPertemuanContent() {
       const userNip = currentParticipant.nip;
       const userNama = currentParticipant.nama;
 
+      // Hitung kelayakan JP: 1 pertemuan = 2 JP, maks. 2 pertemuan/sesi (4 JP/sesi) & maks. 2 pertemuan/bulan (4 JP/bulan).
+      // Pertemuan ke-3 dst tetap tersimpan namun JP = 0.
+      const targetMonthKey = extractMonthKey(
+        tanggal || existingPertemuanForSave.scheduled_date,
+      );
+      const earlierInSameMonth = (session?.pertemuan_list || []).filter(
+        (p) =>
+          p.id !== existingPertemuanForSave.id &&
+          p.meeting_number < existingPertemuanForSave.meeting_number &&
+          extractMonthKey(p.scheduled_date) === targetMonthKey,
+      ).length;
+      const earlierInSession = (session?.pertemuan_list || []).filter(
+        (p) =>
+          p.id !== existingPertemuanForSave.id &&
+          p.meeting_number < existingPertemuanForSave.meeting_number,
+      ).length;
+      const effectiveJpCollected =
+        earlierInSameMonth >= MAX_MEETINGS_PER_MONTH ||
+        earlierInSession >= MAX_MEETINGS_PER_SESSION
+          ? 0
+          : JP_PER_MEETING;
+
       // 1. Save participant note to session_pertemuan_peserta_catatan (Child entity)
       // Strictly bound to current logged in participant
       try {
@@ -652,7 +704,7 @@ function CatatPertemuanContent() {
             buktiFotoFiles.length > 0
               ? JSON.stringify(buktiFotoFiles)
               : undefined,
-          jp_collected: 2,
+          jp_collected: effectiveJpCollected,
           status: "completed",
         });
       } catch (childErr) {
@@ -667,7 +719,7 @@ function CatatPertemuanContent() {
         meeting_type: moda,
         location: lokasi.trim() || undefined,
         summary: fullSummary || undefined,
-        jp_collected: 2,
+        jp_collected: effectiveJpCollected,
         status: "completed",
       };
 
@@ -753,6 +805,34 @@ function CatatPertemuanContent() {
       setUmpanBalikCoach(note.umpan_balik || "");
       setRencanaTindakLanjut(note.rencana_tindak_lanjut || "");
       setTargetWaktu(note.target_waktu || "");
+      try {
+        const parsedDocs = note.action_learning_files
+          ? JSON.parse(note.action_learning_files)
+          : [];
+        setActionLearningFiles(
+          Array.isArray(parsedDocs)
+            ? parsedDocs.map((x) =>
+                typeof x === "string" ? x : JSON.stringify(x),
+              )
+            : [],
+        );
+      } catch {
+        setActionLearningFiles([]);
+      }
+      try {
+        const parsedPhotos = note.bukti_foto_files
+          ? JSON.parse(note.bukti_foto_files)
+          : [];
+        setBuktiFotoFiles(
+          Array.isArray(parsedPhotos)
+            ? parsedPhotos.map((x) =>
+                typeof x === "string" ? x : JSON.stringify(x),
+              )
+            : [],
+        );
+      } catch {
+        setBuktiFotoFiles([]);
+      }
     } else {
       setIdentifikasiKebutuhan("");
       setAreaPengembangan("");
@@ -761,6 +841,8 @@ function CatatPertemuanContent() {
       setUmpanBalikCoach("");
       setRencanaTindakLanjut("");
       setTargetWaktu("");
+      setActionLearningFiles([]);
+      setBuktiFotoFiles([]);
     }
   };
 
@@ -973,6 +1055,7 @@ function CatatPertemuanContent() {
 
                     {currentStep === 3 && (
                       <Step3TindakLanjut
+                        sessionId={session?.id || searchParams.get("sessionId") || undefined}
                         rencanaTindakLanjut={rencanaTindakLanjut}
                         onRencanaTindakLanjutChange={setRencanaTindakLanjut}
                         targetWaktu={targetWaktu}

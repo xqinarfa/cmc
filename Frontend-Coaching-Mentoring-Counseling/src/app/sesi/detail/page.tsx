@@ -4,6 +4,10 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Meeting } from "@/lib/sessionData";
 import { AppNavbar, AppFooter } from "@/components/common";
+import {
+  calculateMeetingJpEligibility,
+  MAX_MONTHLY_JP_PER_PERSON,
+} from "@/lib/jpCalculations";
 import { SesiToast } from "@/components/sesi";
 import {
   SesiDetailHero,
@@ -100,7 +104,12 @@ export default function SesiDetailPage() {
               type:
                 (p.meeting_type as "Luring" | "Daring" | "Hybrid") || "Luring",
               location: p.location || "",
-              jpCollected: firstNote?.jp_collected || (isDone ? 2 : undefined),
+              jpCollected:
+                firstNote !== undefined
+                  ? (firstNote.jp_collected ?? 2)
+                  : isDone
+                    ? 2
+                    : undefined,
               topicSummary: firstNote?.pembahasan || undefined,
             };
           }),
@@ -234,13 +243,17 @@ export default function SesiDetailPage() {
     }
   };
 
-  // Metrics
+  // Metrics (Aturan Resmi: 1 pertemuan = 2 JP, maks. 2 pertemuan/bulan = maks. 4 JP)
   const completedMeetings = meetings.filter(
     (m) => m.status === "lengkap",
   ).length;
   const totalMeetings = meetings.length;
-  const collectedJp = session?.current_jp ?? completedMeetings * 2;
-  const targetJp = session?.target_jp ?? 6;
+  const jpEligibility = calculateMeetingJpEligibility(meetings);
+  const collectedJp =
+    meetings.length > 0
+      ? jpEligibility.eligibleJp
+      : Math.min(MAX_MONTHLY_JP_PER_PERSON, Math.max(0, session?.current_jp ?? 0));
+  const targetJp = MAX_MONTHLY_JP_PER_PERSON;
   const progressPercent = Math.min(
     Math.round((collectedJp / targetJp) * 100),
     100,

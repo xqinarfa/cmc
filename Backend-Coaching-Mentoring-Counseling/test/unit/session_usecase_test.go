@@ -376,6 +376,7 @@ func TestSessionUsecase_SaveCatatanPertemuan_AllowedForParticipantAndForbiddenFo
 		FullName: "Peserta A",
 	}, nil)
 	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID, gomock.Any()).Return(0, nil).AnyTimes()
 	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).Return(nil)
 	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
 	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
@@ -390,22 +391,26 @@ func TestSessionUsecase_SaveCatatanPertemuan_AllowedForParticipantAndForbiddenFo
 	require.NotNil(t, catatan)
 	assert.Equal(t, "199403302025052001", catatan.NIP)
 
-	// 2. Coach/Practitioner (bukan peserta) ditolak dengan ErrForbidden
+	// 2. Coach/Practitioner sesi ini JUGA dapat melengkapi catatan pertemuan peserta (sesuai aturan terbaru)
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
 		ID:       coachID,
 		NIP:      "198904122014031002",
 		FullName: "Coach Budi",
 	}, nil)
+	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
 
-	_, err = usecase.SaveCatatanPertemuan(ctx, sessionID, coachID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
+	coachCatatan, err := usecase.SaveCatatanPertemuan(ctx, sessionID, coachID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
 		PertemuanKe: 1,
 		NIP:         "199403302025052001",
 		Nama:        "Peserta A",
-		Pembahasan:  "Coach mencoba mengisi form pertemuan peserta",
+		Pembahasan:  "Coach melengkapi catatan pertemuan peserta",
 	})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, sharederrors.ErrForbidden)
+	require.NoError(t, err)
+	require.NotNil(t, coachCatatan)
+	assert.Equal(t, "199403302025052001", coachCatatan.NIP)
 
 	// 3. Outsider (bukan Peserta) tetap ErrForbidden
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
@@ -497,6 +502,7 @@ func TestSessionUsecase_SaveCatatanPertemuan_SuccessForOwnParticipant(t *testing
 		FullName: "Peserta A",
 	}, nil)
 	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID, gomock.Any()).Return(0, nil).AnyTimes()
 	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, c *sessiondomain.SessionPertemuanPesertaCatatan) error {
 		assert.Equal(t, "199001012015031001", c.NIP)
 		require.NotNil(t, c.SessionPesertaID)
@@ -856,7 +862,9 @@ func TestSessionUsecase_UpdateStatus_VerifikatorEarlyApprovalAndCancelGuards(t *
 	// 1. Verifikator menyetujui lebih awal (confirmed -> completed) -> Berhasil
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockUserRepo.EXPECT().FindByID(ctx, verifikatorID).Return(&userdomain.User{ID: verifikatorID, NIP: "197501011999031001"}, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{ID: coachID, NIP: "198001012005011001", FullName: "Coach"}, nil).Times(1)
 	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui lebih awal").Return(nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID).Return(0, nil).AnyTimes()
 	err := usecase.UpdateStatus(ctx, sessionID, verifikatorID, userdomain.RolePegawai, sessiondomain.UpdateSessionStatusInput{
 		Status: sessiondomain.StatusCompleted,
 		Notes:  "Disetujui lebih awal",
@@ -966,6 +974,7 @@ func TestSessionUsecase_AdminCanEditSessionAndParticipantReport(t *testing.T) {
 	// 4. Admin boleh mengedit laporan peserta meskipun bukan peserta & status completed
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID, gomock.Any()).Return(0, nil).AnyTimes()
 	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, c *sessiondomain.SessionPertemuanPesertaCatatan) error {
 		assert.Equal(t, "199001012015031001", c.NIP)
 		assert.Equal(t, "Revisi laporan oleh Admin", c.Pembahasan)
@@ -1012,7 +1021,14 @@ func TestSessionUsecase_ActivityLogs_RecordedAndListed(t *testing.T) {
 		FullName: "Dr. Verifikator",
 		Role:     userdomain.RolePegawai,
 	}, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
+		ID:       coachID,
+		NIP:      "198001012005011001",
+		FullName: "Coach",
+		Role:     userdomain.RolePegawai,
+	}, nil).AnyTimes()
 	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui cepat").Return(nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID).Return(0, nil).AnyTimes()
 	mockSessionRepo.EXPECT().UpsertSessionCertificate(ctx, gomock.Any()).Return(nil).AnyTimes()
 	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, log *sessiondomain.SessionActivityLog) error {
 		recorded = append(recorded, log)
@@ -1038,6 +1054,12 @@ func TestSessionUsecase_ActivityLogs_RecordedAndListed(t *testing.T) {
 		FullName: "Dr. Verifikator",
 		Role:     userdomain.RolePegawai,
 	}, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
+		ID:       coachID,
+		NIP:      "198001012005011001",
+		FullName: "Coach",
+		Role:     userdomain.RolePegawai,
+	}, nil).AnyTimes()
 	mockSessionRepo.EXPECT().ListActivityLogs(ctx, sessionID, sessiondomain.ActivityCatVerifikasi).Return([]sessiondomain.SessionActivityLog{*recorded[0]}, nil)
 
 	logs, err := usecase.ListActivityLogs(ctx, sessionID, verifikatorID, userdomain.RolePegawai, sessiondomain.ActivityCatVerifikasi)
@@ -1364,6 +1386,7 @@ func TestSessionUsecase_UniqueParticipantCertificates_GeneratedAndVerified(t *te
 		ID: verifikatorID, NIP: "197501011999031001", FullName: "Dr. Verifikator", Role: userdomain.RolePegawai,
 	}, nil)
 	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui").Return(nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID).Return(0, nil).Times(2)
 	mockSessionRepo.EXPECT().UpsertSessionCertificate(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, cert *sessiondomain.SessionCertificate) error {
 		generated = append(generated, cert)
 		return nil
@@ -2014,4 +2037,443 @@ func TestSessionUsecase_PractitionerVerificationWorkflow(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, sharederrors.ErrBadRequest)
+}
+
+func TestSessionUsecase_MonthlyMeetingLimit_MaxTwoMeetingsPerMonth(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	coachID := uuid.New()
+	m1ID := uuid.New()
+	m2ID := uuid.New()
+	m3ID := uuid.New()
+
+	session := &sessiondomain.Session{
+		ID:             sessionID,
+		PractitionerID: coachID,
+		Type:           sessiondomain.TypeCoaching,
+		Status:         sessiondomain.StatusConfirmed,
+		Meetings: []sessiondomain.Meeting{
+			{ID: m1ID, SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", ScheduledDate: "2026-12-05", JPCollected: 2},
+			{ID: m2ID, SessionID: sessionID, MeetingNumber: 2, Title: "Pertemuan 2", ScheduledDate: "2026-12-18", JPCollected: 2},
+			{ID: m3ID, SessionID: sessionID, MeetingNumber: 3, Title: "Pertemuan 3", ScheduledDate: "2027-01-10", JPCollected: 2},
+		},
+	}
+
+	// 1. Adding a 3rd meeting in 2026-12 is ALLOWED (non-blocking), but JPCollected must be 0 (not counted)
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockSessionRepo.EXPECT().AddMeeting(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, m *sessiondomain.Meeting) error {
+		assert.Equal(t, 0, m.JPCollected, "Pertemuan ke-3 di bulan yang sama tetap diizinkan namun JP = 0")
+		return nil
+	})
+	mockSessionRepo.EXPECT().AddPertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, log *sessiondomain.SessionActivityLog) error {
+		assert.Contains(t, log.Description, "Peringatan:")
+		return nil
+	})
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	extraMeeting, err := usecase.AddMeeting(ctx, sessionID, coachID, userdomain.RoleCoach, sessiondomain.AddMeetingInput{
+		Title:         "Pertemuan Ke-3 di Bulan Sama",
+		ScheduledDate: "2026-12-28",
+		MeetingType:   "Daring",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 0, extraMeeting.JPCollected)
+
+	// 2. Moving meeting #3 from 2027-01 into 2026-12 (which already has 2 meetings) is ALLOWED, but JPCollected becomes 0
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockSessionRepo.EXPECT().FindMeetingByID(ctx, sessionID, m3ID).Return(&session.Meetings[2], nil)
+	mockSessionRepo.EXPECT().FindPertemuanByID(ctx, sessionID, m3ID).Return(nil, nil)
+	mockSessionRepo.EXPECT().UpdateMeeting(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, m *sessiondomain.Meeting) error {
+		assert.Equal(t, 0, m.JPCollected, "Memindahkan pertemuan ke bulan yang sudah penuh 2 pertemuan menjadikan JP = 0")
+		return nil
+	})
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	movedMeeting, err := usecase.UpdateMeeting(ctx, sessionID, m3ID, coachID, userdomain.RoleCoach, sessiondomain.UpdateMeetingInput{
+		ScheduledDate: "2026-12-29",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 0, movedMeeting.JPCollected)
+
+	// 3. Adding a 4th meeting in a different month (2027-01) on a session that already has >=2 meetings is allowed,
+	// but JPCollected = 0 because 1 session is capped at max 4 JP (2 meetings x 2 JP).
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockSessionRepo.EXPECT().AddMeeting(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, m *sessiondomain.Meeting) error {
+		assert.Equal(t, 0, m.JPCollected, "1 sesi maksimal 4 JP (2 pertemuan), pertemuan tambahan meski beda bulan tetap 0 JP")
+		return nil
+	})
+	mockSessionRepo.EXPECT().AddPertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	createdOverflow, err := usecase.AddMeeting(ctx, sessionID, coachID, userdomain.RoleCoach, sessiondomain.AddMeetingInput{
+		Title:         "Pertemuan Tambahan Januari",
+		ScheduledDate: "2027-01-20",
+		MeetingType:   "Luring",
+		JPCollected:   6,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 0, createdOverflow.JPCollected)
+
+	// 4. Adding a 2nd meeting to a session with only 1 existing meeting succeeds and normalizes JPCollected to 2 JP
+	freshSessionID := uuid.New()
+	freshSession := &sessiondomain.Session{
+		ID:             freshSessionID,
+		PractitionerID: coachID,
+		Status:         sessiondomain.StatusConfirmed,
+		Meetings: []sessiondomain.Meeting{
+			{ID: uuid.New(), SessionID: freshSessionID, MeetingNumber: 1, ScheduledDate: "2027-01-05", JPCollected: 2},
+		},
+	}
+	mockSessionRepo.EXPECT().FindByID(ctx, freshSessionID).Return(freshSession, nil)
+	mockSessionRepo.EXPECT().AddMeeting(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, m *sessiondomain.Meeting) error {
+		assert.Equal(t, sessiondomain.JPPerMeeting, m.JPCollected)
+		return nil
+	})
+	mockSessionRepo.EXPECT().AddPertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	created, err := usecase.AddMeeting(ctx, freshSessionID, coachID, userdomain.RoleCoach, sessiondomain.AddMeetingInput{
+		Title:         "Pertemuan Ke-2 Januari",
+		ScheduledDate: "2027-01-20",
+		MeetingType:   "Luring",
+		JPCollected:   6, // Must be normalized to 2 JP
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, created.JPCollected)
+}
+
+func TestSessionUsecase_MonthlyCertificateJPCap_Max4JPPerPersonAcrossSessions(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	verifikatorID := uuid.New()
+	pAID := uuid.New()
+	pBID := uuid.New()
+	pCID := uuid.New()
+
+	session := &sessiondomain.Session{
+		ID:         sessionID,
+		Type:       sessiondomain.TypeMentoring,
+		Title:      "Mentoring Multi Sesi Bulanan",
+		AtasanNIP:  "197501011999031001",
+		AtasanNama: "Dr. Verifikator",
+		Status:     sessiondomain.StatusPending,
+		PesertaList: []sessiondomain.SessionPeserta{
+			// Peserta A: 0 JP sebelumnya bulan ini, sesi ini 6 JP -> di-cap menjadi 4 JP
+			{ID: uuid.New(), UserID: &pAID, NIP: "199001012015031001", Nama: "Peserta A", CurrentJP: 6},
+			// Peserta B: sudah punya 2 JP bulan ini di sesi lain, sesi ini 4 JP -> hanya disetujui 2 JP (total 4 JP)
+			{ID: uuid.New(), UserID: &pBID, NIP: "199202022016032002", Nama: "Peserta B", CurrentJP: 4},
+			// Peserta C: sudah penuh 4 JP bulan ini di sesi lain -> 0 JP tersisa, tidak terbit sertifikat tambahan
+			{ID: uuid.New(), UserID: &pCID, NIP: "199303032017033003", Nama: "Peserta C", CurrentJP: 4},
+		},
+	}
+
+	var generated []*sessiondomain.SessionCertificate
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, verifikatorID).Return(&userdomain.User{
+		ID: verifikatorID, NIP: "197501011999031001", FullName: "Dr. Verifikator", Role: userdomain.RolePegawai,
+	}, nil)
+	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui").Return(nil)
+
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "199001012015031001", gomock.Any(), sessionID).Return(0, nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "199202022016032002", gomock.Any(), sessionID).Return(2, nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "199303032017033003", gomock.Any(), sessionID).Return(4, nil)
+
+	mockSessionRepo.EXPECT().UpsertSessionCertificate(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, cert *sessiondomain.SessionCertificate) error {
+		generated = append(generated, cert)
+		return nil
+	}).Times(2)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	err := usecase.UpdateStatus(ctx, sessionID, verifikatorID, userdomain.RolePegawai, sessiondomain.UpdateSessionStatusInput{
+		Status: sessiondomain.StatusCompleted,
+		Notes:  "Disetujui",
+	})
+	require.NoError(t, err)
+	require.Len(t, generated, 2, "Peserta C yang sudah mencapai 4 JP bulan ini tidak boleh mendapat sertifikat tambahan")
+
+	jpByNIP := make(map[string]int)
+	for _, c := range generated {
+		jpByNIP[c.PesertaNIP] = c.JPEarned
+	}
+	assert.Equal(t, 4, jpByNIP["199001012015031001"], "Peserta A dibatasi maksimal 4 JP per bulan")
+	assert.Equal(t, 2, jpByNIP["199202022016032002"], "Peserta B hanya mendapat sisa kuota 2 JP (2 + 2 = 4 JP/bulan)")
+	_, hasC := jpByNIP["199303032017033003"]
+	assert.False(t, hasC, "Peserta C sudah mencapai batas 4 JP/bulan")
+}
+
+func TestSessionUsecase_LiveChat_ClosedWhenSessionSubmittedOrCompleted(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	coachID := uuid.New()
+
+	closedStatuses := []sessiondomain.SessionStatus{
+		sessiondomain.StatusAwaitingParticipantResult,
+		sessiondomain.StatusPending,
+		sessiondomain.StatusCompleted,
+		sessiondomain.StatusCancelled,
+		sessiondomain.StatusDeclined,
+	}
+
+	for _, st := range closedStatuses {
+		session := &sessiondomain.Session{
+			ID:             sessionID,
+			Type:           sessiondomain.TypeCoaching,
+			PractitionerID: coachID,
+			Status:         st,
+		}
+		mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+		mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
+			ID:       coachID,
+			FullName: "Coach Budi",
+			Role:     userdomain.RolePegawai,
+		}, nil).AnyTimes()
+
+		_, err := usecase.SendChatMessage(ctx, sessionID, coachID, userdomain.RolePegawai, sessiondomain.SendChatMessageInput{
+			Content: "Halo masih bisa chat?",
+		})
+		require.ErrorIs(t, err, sharederrors.ErrBadRequest, "Chat harus tertutup pada status %s", st)
+	}
+}
+
+func TestSessionUsecase_Certificates_IssuedForBothPesertaAndPractitioner(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	verifikatorID := uuid.New()
+	coachID := uuid.New()
+	pesertaID := uuid.New()
+
+	session := &sessiondomain.Session{
+		ID:             sessionID,
+		Type:           sessiondomain.TypeCoaching,
+		Title:          "Coaching Pengembangan Kepemimpinan",
+		PractitionerID: coachID,
+		Practitioner: &userdomain.User{
+			ID:        coachID,
+			NIP:       "198001012005011001",
+			FullName:  "Coach Budi",
+			Jabatan:   "Widyaiswara Ahli Madya",
+			UnitKerja: "BPSDM Perhubungan",
+		},
+		AtasanNIP:  "197501011999031001",
+		AtasanNama: "Dr. Verifikator",
+		Status:     sessiondomain.StatusPending,
+		CurrentJP:  4,
+		PesertaList: []sessiondomain.SessionPeserta{
+			{ID: uuid.New(), UserID: &pesertaID, NIP: "199001012015031001", Nama: "Andi Peserta", CurrentJP: 4},
+		},
+	}
+
+	var generated []*sessiondomain.SessionCertificate
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, verifikatorID).Return(&userdomain.User{
+		ID: verifikatorID, NIP: "197501011999031001", FullName: "Dr. Verifikator", Role: userdomain.RolePegawai,
+	}, nil)
+	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui").Return(nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "199001012015031001", gomock.Any(), sessionID).Return(0, nil)
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "198001012005011001", gomock.Any(), sessionID).Return(0, nil)
+	mockSessionRepo.EXPECT().UpsertSessionCertificate(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, cert *sessiondomain.SessionCertificate) error {
+		generated = append(generated, cert)
+		return nil
+	}).Times(2)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	err := usecase.UpdateStatus(ctx, sessionID, verifikatorID, userdomain.RolePegawai, sessiondomain.UpdateSessionStatusInput{
+		Status: sessiondomain.StatusCompleted,
+		Notes:  "Disetujui",
+	})
+	require.NoError(t, err)
+	require.Len(t, generated, 2, "Peserta dan Coach keduanya wajib menerima sertifikat & JP")
+
+	byNIP := make(map[string]*sessiondomain.SessionCertificate)
+	for _, c := range generated {
+		byNIP[c.PesertaNIP] = c
+	}
+
+	require.Contains(t, byNIP, "199001012015031001")
+	assert.Equal(t, "peserta", byNIP["199001012015031001"].RecipientRole)
+	assert.Equal(t, 4, byNIP["199001012015031001"].JPEarned)
+
+	require.Contains(t, byNIP, "198001012005011001")
+	assert.Equal(t, "coach", byNIP["198001012005011001"].RecipientRole)
+	assert.Equal(t, 4, byNIP["198001012005011001"].JPEarned)
+	assert.Contains(t, byNIP["198001012005011001"].CertificateNumber, "-PR-")
+}
+
+func TestSessionUsecase_EmployeeMonthlyQuotaCrossSession_ZeroJPWhenFull(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	pertemuanID := uuid.New()
+	pesertaID := uuid.New()
+	coachID := uuid.New()
+	pesertaNIP := "199001012015031001"
+
+	session := &sessiondomain.Session{
+		ID:             sessionID,
+		Type:           sessiondomain.TypeCoaching,
+		Title:          "Sesi Kedua Bulan Sama",
+		PractitionerID: coachID,
+		Status:         sessiondomain.StatusConfirmed,
+		PesertaList: []sessiondomain.SessionPeserta{
+			{ID: uuid.New(), UserID: &pesertaID, NIP: pesertaNIP, Nama: "Andi Peserta"},
+		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: pertemuanID, SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", ScheduledDate: "2026-12-23", Status: "draft"},
+		},
+	}
+
+	// 1. Peserta sudah memiliki 4 JP disetujui di bulan 2026-12 dari sesi lain -> SaveCatatanPertemuan tetap tersimpan dengan JPCollected = 0
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, pesertaID).Return(&userdomain.User{
+		ID: pesertaID, NIP: pesertaNIP, FullName: "Andi Peserta", Role: userdomain.RolePegawai,
+	}, nil)
+	mockSessionRepo.EXPECT().FindPertemuanByID(ctx, sessionID, pertemuanID).Return(&session.PertemuanList[0], nil)
+	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, pesertaNIP, "2026-12", sessionID, gomock.Any()).Return(4, nil)
+	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, c *sessiondomain.SessionPertemuanPesertaCatatan) error {
+		assert.Equal(t, 0, c.JPCollected, "Jika JP bulanan pegawai sudah terpenuhi 4 JP di sesi lain, catatan baru mendapat 0 JP")
+		return nil
+	})
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	savedNote, err := usecase.SaveCatatanPertemuan(ctx, sessionID, pesertaID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
+		SessionPertemuanID: pertemuanID,
+		NIP:                pesertaNIP,
+		Nama:               "Andi Peserta",
+		Pembahasan:         "Pembahasan tambahan meski kuota bulanan sudah 4 JP",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 0, savedNote.JPCollected)
+
+	// 2. GetMyJPSummary mengembalikan ringkasan JP Bulanan & Tahunan pegawai (termasuk peran Peserta + Pendamping)
+	mockUserRepo.EXPECT().FindByID(ctx, pesertaID).Return(&userdomain.User{
+		ID: pesertaID, NIP: pesertaNIP, FullName: "Andi Peserta", Role: userdomain.RolePegawai,
+	}, nil).Times(2)
+	mockSessionRepo.EXPECT().FindByInvolvement(ctx, pesertaID, pesertaNIP).Return([]sessiondomain.Session{}, nil)
+	mockSessionRepo.EXPECT().GetEmployeeJPSummaryByNIP(ctx, pesertaNIP, 2026, "2026-12").Return(&sessiondomain.EmployeeJPSummary{
+		NIP:                   pesertaNIP,
+		Nama:                  "Andi Peserta",
+		Year:                  2026,
+		Month:                 "2026-12",
+		MonthlyJP:             4,
+		MaxMonthlyJP:          4,
+		RemainingMonthlyJP:    0,
+		IsMonthlyQuotaReached: true,
+		AnnualJP:              12,
+		TargetAnnualJP:        20,
+		RemainingAnnualJP:     8,
+		CoachingJP:            8,
+		MentoringJP:           4,
+		PesertaJP:             8,
+		PractitionerJP:        4,
+	}, nil)
+
+	jpSummary, err := usecase.GetMyJPSummary(ctx, pesertaID, userdomain.RolePegawai, 2026, "2026-12")
+	require.NoError(t, err)
+	assert.Equal(t, 4, jpSummary.MonthlyJP)
+	assert.True(t, jpSummary.IsMonthlyQuotaReached)
+	assert.Equal(t, 12, jpSummary.AnnualJP)
+	assert.Equal(t, 4, jpSummary.PractitionerJP)
+}
+
+func TestSessionUsecase_Certificates_PractitionerSkippedWhenMonthly4JPFull(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockSessionRepo := mocks.NewMockSessionRepository(ctrl)
+	mockUserRepo := mocks.NewMockUserRepository(ctrl)
+	usecase := sessionusecase.NewSessionUsecase(mockSessionRepo, mockUserRepo, nil)
+
+	ctx := context.Background()
+	sessionID := uuid.New()
+	verifikatorID := uuid.New()
+	coachID := uuid.New()
+	pesertaID := uuid.New()
+
+	session := &sessiondomain.Session{
+		ID:             sessionID,
+		Type:           sessiondomain.TypeMentoring,
+		Title:          "Mentoring Lanjutan",
+		PractitionerID: coachID,
+		Practitioner: &userdomain.User{
+			ID:       coachID,
+			NIP:      "198001012005011001",
+			FullName: "Mentor Penuh Kuota",
+		},
+		AtasanNIP:  "197501011999031001",
+		AtasanNama: "Dr. Verifikator",
+		Status:     sessiondomain.StatusPending,
+		CurrentJP:  4,
+		PesertaList: []sessiondomain.SessionPeserta{
+			{ID: uuid.New(), UserID: &pesertaID, NIP: "199001012015031001", Nama: "Peserta Baru", CurrentJP: 4},
+		},
+	}
+
+	var generated []*sessiondomain.SessionCertificate
+	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
+	mockUserRepo.EXPECT().FindByID(ctx, verifikatorID).Return(&userdomain.User{
+		ID: verifikatorID, NIP: "197501011999031001", FullName: "Dr. Verifikator", Role: userdomain.RolePegawai,
+	}, nil)
+	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusCompleted, "Disetujui").Return(nil)
+	// Peserta belum punya JP bulan ini (0 JP) -> berhak dapat sertifikat 4 JP
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "199001012015031001", gomock.Any(), sessionID).Return(0, nil)
+	// Mentor SUDAH punya 4 JP bulan ini dari sesi lain -> TIDAK mendapat JP dan TIDAK diterbitkan sertifikat
+	mockSessionRepo.EXPECT().SumApprovedMonthlyJPByNIP(ctx, "198001012005011001", gomock.Any(), sessionID).Return(4, nil)
+	mockSessionRepo.EXPECT().UpsertSessionCertificate(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, cert *sessiondomain.SessionCertificate) error {
+		generated = append(generated, cert)
+		return nil
+	}).Times(1)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
+
+	err := usecase.UpdateStatus(ctx, sessionID, verifikatorID, userdomain.RolePegawai, sessiondomain.UpdateSessionStatusInput{
+		Status: sessiondomain.StatusCompleted,
+		Notes:  "Disetujui",
+	})
+	require.NoError(t, err)
+	require.Len(t, generated, 1, "Hanya Peserta yang menerima sertifikat; Mentor yang sudah 4 JP bulan ini tidak mendapat sertifikat")
+	assert.Equal(t, "199001012015031001", generated[0].PesertaNIP)
+	assert.Equal(t, "peserta", generated[0].RecipientRole)
+	assert.Equal(t, 4, generated[0].JPEarned)
 }

@@ -324,7 +324,7 @@ export default function CatatPertemuanSidebar({
             1 pertemuan = <strong className="font-bold text-[#0f172a]">2 Jam Pelajaran (JP)</strong>.
           </p>
           <p>
-            Maksimal <strong className="font-bold text-[#0f172a]">2 pertemuan</strong> per bulan per jenis kegiatan.
+            Pertemuan tambahan tetap diizinkan, namun JP sertifikat dibatasi maks. <strong className="font-bold text-[#0f172a]">2 pertemuan (4 JP)</strong> per bulan per orang lintas sesi.
           </p>
           <p>
             JP otomatis disinkronkan ke rekam kompetensi setelah diverifikasi oleh Atasan.

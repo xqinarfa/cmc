@@ -92,7 +92,7 @@ const SYSTEM_TIMELINE: TimelineStage[] = [
     statusBadge: "Berlangsung",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
     description:
-      "Peserta maupun Coach dapat menambahkan jadwal pertemuan (Luring/Daring/Hybrid). Coach / Mentor / Consultant mengisi form catatan pertemuan beserta pembahasan, umpan balik, rencana tindak lanjut, dan dokumentasi (1 pertemuan = 2 JP, maks. 2 pertemuan/bulan per jenis kegiatan).",
+      "Peserta maupun Coach dapat menambahkan jadwal pertemuan (Luring/Daring/Hybrid). Coach / Mentor / Consultant mengisi form catatan pertemuan beserta pembahasan, umpan balik, rencana tindak lanjut, dan dokumentasi (1 pertemuan = 2 JP, maks. 2 pertemuan/bulan = 4 JP per orang lintas sesi).",
     icon: <CalendarPlus className="size-4" />,
   },
   {
@@ -202,7 +202,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: "Capaian JP",
     question: "Bagaimana perhitungan Jam Pelajaran (JP) dan batas pertemuan per bulan?",
     answer:
-      "Setiap 1 kali pertemuan yang tercatat bernilai 2 JP, dengan batas maksimal 2 pertemuan per bulan untuk setiap jenis kegiatan (Coaching, Mentoring, atau Counseling). JP akan diakui pada sertifikat resmi setelah disetujui oleh Verifikator.",
+      "Setiap 1 kali pertemuan yang tercatat bernilai 2 JP, dengan batas maksimal 2 kali pertemuan per bulan per sesi dan maksimal 4 JP per orang per bulan lintas seluruh sesi yang disetujui Verifikator untuk penerbitan sertifikat.",
   },
   {
     id: "certificate-verify",

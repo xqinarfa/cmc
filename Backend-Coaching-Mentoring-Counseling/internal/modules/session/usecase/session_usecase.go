@@ -595,7 +595,7 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 		SessionFormat:         sessionFormat,
 		Token:                 generateToken(),
 		CurrentJP:             0,
-		TargetJP:              6,
+		TargetJP:              sessiondomain.MaxMonthlyJPPerPerson,
 		Notes:                 notes,
 		PractitionerDecision:  practitionerDecision,
 		PractitionerDecidedAt: practitionerDecidedAt,
@@ -638,7 +638,7 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 				SatuanKerja:   pInput.SatuanKerja,
 				RoleInSession: roleInSession,
 				CurrentJP:     0,
-				TargetJP:      6,
+				TargetJP:      sessiondomain.MaxMonthlyJPPerPerson,
 				Status:        "active",
 			}
 			if errAdd := u.sessionRepo.AddPeserta(ctx, peserta); errAdd != nil {
@@ -659,7 +659,7 @@ func (u *sessionUsecase) BookSession(ctx context.Context, clientID uuid.UUID, in
 			UnitKerja:     client.UnitKerja,
 			RoleInSession: "utama",
 			CurrentJP:     0,
-			TargetJP:      6,
+			TargetJP:      sessiondomain.MaxMonthlyJPPerPerson,
 			Status:        "active",
 		}
 		if errAdd := u.sessionRepo.AddPeserta(ctx, peserta); errAdd != nil {
@@ -970,12 +970,14 @@ func (u *sessionUsecase) GetSession(ctx context.Context, sessionID uuid.UUID, cu
 	}
 
 	if role.IsSuperAdmin() {
+		u.normalizeSessionJPForRead(ctx, session)
 		return session, nil
 	}
 
 	currentUser, _ := u.userRepo.FindByID(ctx, currentUserID)
 	scope := ResolveSessionAccessScope(currentUser, role, "")
 	if scope.Level == sessiondomain.AccessScopeAll || sessionMatchesAccessScope(session, scope) {
+		u.normalizeSessionJPForRead(ctx, session)
 		return session, nil
 	}
 
@@ -999,7 +1001,123 @@ func (u *sessionUsecase) GetSession(ctx context.Context, sessionID uuid.UUID, cu
 		return nil, sharederrors.ErrForbidden
 	}
 
+	u.normalizeSessionJPForRead(ctx, session)
 	return session, nil
+}
+
+// normalizeSessionJPForRead memastikan nilai JP per catatan, per peserta, dan per sesi yang ditampilkan
+// selalu konsisten dengan regulasi resmi:
+// - 1 pertemuan = 2 JP, maksimal 2 pertemuan/sesi (4 JP/sesi)
+// - Maksimal 4 JP per orang per bulan lintas seluruh sesi (sesi lebih awal / sudah disetujui diprioritaskan).
+func (u *sessionUsecase) normalizeSessionJPForRead(ctx context.Context, session *sessiondomain.Session) {
+	if session == nil || len(session.PertemuanList) == 0 {
+		return
+	}
+	if session.Status == sessiondomain.StatusCancelled || session.Status == sessiondomain.StatusDeclined {
+		return
+	}
+
+	beforeCreatedAt := session.CreatedAt
+
+	// Cache kuota bulanan yang sudah terpakai di sesi lain per (nip, yearMonth)
+	committedCache := make(map[string]int)
+	getPriorMonthlyJP := func(nip string, ym string) int {
+		cleanNIP := strings.ToLower(strings.TrimSpace(nip))
+		if cleanNIP == "" || ym == "" {
+			return 0
+		}
+		key := cleanNIP + "|" + ym
+		if val, ok := committedCache[key]; ok {
+			return val
+		}
+		var prior int
+		if session.Status == sessiondomain.StatusCompleted {
+			if v, err := u.sessionRepo.SumApprovedMonthlyJPByNIP(ctx, cleanNIP, ym, session.ID); err == nil {
+				prior = v
+			}
+		} else {
+			if v, err := u.sessionRepo.SumCommittedMonthlyJPByNIP(ctx, cleanNIP, ym, session.ID, beforeCreatedAt); err == nil {
+				prior = v
+			}
+		}
+		committedCache[key] = prior
+		return prior
+	}
+
+	// Track JP per peserta di sesi ini & per bulan
+	pesertaSessionJP := make(map[string]int)
+	pesertaMonthJP := make(map[string]int)
+	maxPesertaJP := 0
+
+	for i := range session.PertemuanList {
+		p := &session.PertemuanList[i]
+		ym := extractYearMonth(p.ScheduledDate)
+		for j := range p.CatatanList {
+			c := &p.CatatanList[j]
+			cleanNIP := strings.ToLower(strings.TrimSpace(c.NIP))
+			if cleanNIP == "" {
+				continue
+			}
+			priorInMonth := getPriorMonthlyJP(cleanNIP, ym)
+			mKey := cleanNIP + "|" + ym
+			usedInMonth := priorInMonth + pesertaMonthJP[mKey]
+			usedInSession := pesertaSessionJP[cleanNIP]
+
+			remainingMonth := sessiondomain.MaxMonthlyJPPerPerson - usedInMonth
+			remainingSession := sessiondomain.MaxSessionJP - usedInSession
+
+			if remainingMonth >= sessiondomain.JPPerMeeting && remainingSession >= sessiondomain.JPPerMeeting {
+				c.JPCollected = sessiondomain.JPPerMeeting
+				pesertaMonthJP[mKey] += sessiondomain.JPPerMeeting
+				pesertaSessionJP[cleanNIP] += sessiondomain.JPPerMeeting
+			} else {
+				c.JPCollected = 0
+			}
+			if pesertaSessionJP[cleanNIP] > maxPesertaJP {
+				maxPesertaJP = pesertaSessionJP[cleanNIP]
+			}
+		}
+	}
+
+	for i := range session.PesertaList {
+		cleanNIP := strings.ToLower(strings.TrimSpace(session.PesertaList[i].NIP))
+		if cleanNIP != "" {
+			session.PesertaList[i].CurrentJP = pesertaSessionJP[cleanNIP]
+		}
+		session.PesertaList[i].TargetJP = sessiondomain.MaxSessionJP
+	}
+
+	// Hitung juga perolehan JP untuk Coach / Mentor / Consultant pada sesi ini
+	// (1 pertemuan selesai = 2 JP, maks. 4 JP/sesi & maks. 4 JP/orang/bulan lintas seluruh sesi sebagai Peserta maupun Pendamping)
+	practNIP := ""
+	if session.Practitioner != nil {
+		practNIP = strings.ToLower(strings.TrimSpace(session.Practitioner.NIP))
+	}
+	practSessionJP := 0
+	practMonthJP := make(map[string]int)
+	for i := range session.PertemuanList {
+		p := &session.PertemuanList[i]
+		isMeetingDone := strings.EqualFold(p.Status, "completed") || strings.EqualFold(p.Status, "lengkap") || len(p.CatatanList) > 0
+		if !isMeetingDone {
+			continue
+		}
+		ym := extractYearMonth(p.ScheduledDate)
+		priorInMonth := 0
+		if practNIP != "" {
+			priorInMonth = getPriorMonthlyJP(practNIP, ym)
+		}
+		usedInMonth := priorInMonth + practMonthJP[ym]
+		remainingMonth := sessiondomain.MaxMonthlyJPPerPerson - usedInMonth
+		remainingSession := sessiondomain.MaxSessionJP - practSessionJP
+		if remainingMonth >= sessiondomain.JPPerMeeting && remainingSession >= sessiondomain.JPPerMeeting {
+			practMonthJP[ym] += sessiondomain.JPPerMeeting
+			practSessionJP += sessiondomain.JPPerMeeting
+		}
+	}
+	session.PractitionerCurrentJP = practSessionJP
+
+	session.CurrentJP = maxPesertaJP
+	session.TargetJP = sessiondomain.MaxSessionJP
 }
 
 func (u *sessionUsecase) ListUserSessions(ctx context.Context, currentUserID uuid.UUID, role userdomain.Role) ([]sessiondomain.Session, error) {
@@ -1246,7 +1364,7 @@ func (u *sessionUsecase) UpdateSession(ctx context.Context, sessionID uuid.UUID,
 			}
 			targetJP := session.TargetJP
 			if targetJP <= 0 {
-				targetJP = 6
+				targetJP = sessiondomain.MaxMonthlyJPPerPerson
 			}
 			newPeserta := &sessiondomain.SessionPeserta{
 				ID:            uuid.New(),
@@ -1784,40 +1902,17 @@ func (u *sessionUsecase) AddMeeting(ctx context.Context, sessionID uuid.UUID, cu
 		return nil, sharederrors.ErrSessionNotVerified
 	}
 
-	// Aturan Resmi: 1 pertemuan = 2 JP. Maks. 2 pertemuan per bulan per jenis kegiatan.
-	targetDateStr := strings.TrimSpace(input.ScheduledDate)
-	targetMonth := ""
-	if len(targetDateStr) >= 7 && (targetDateStr[4] == '-' || targetDateStr[4] == '/') {
-		targetMonth = targetDateStr[:7]
-	} else {
-		targetMonth = time.Now().Format("2006-01")
-	}
-
-	var countInMonth int
-	for _, m := range session.Meetings {
-		mDate := strings.TrimSpace(m.ScheduledDate)
-		if len(mDate) >= 7 && mDate[:7] == targetMonth {
-			countInMonth++
-		}
-	}
-	for _, p := range session.PertemuanList {
-		pDate := strings.TrimSpace(p.ScheduledDate)
-		if len(pDate) >= 7 && pDate[:7] == targetMonth {
-			alreadyCounted := false
-			for _, m := range session.Meetings {
-				if m.ID == p.ID {
-					alreadyCounted = true
-					break
-				}
-			}
-			if !alreadyCounted {
-				countInMonth++
-			}
-		}
-	}
-
-	if countInMonth >= 2 {
-		return nil, fmt.Errorf("%w (sudah ada %d pertemuan di bulan %s)", sharederrors.ErrMaxMonthlyMeetingsExceeded, countInMonth, targetMonth)
+	// Aturan Resmi: 1 pertemuan = 2 JP, maksimal 2 pertemuan (4 JP) per sesi DAN per bulan yang dihitung JP-nya.
+	// Juga periksa kuota JP bulanan pegawai lintas seluruh sesi yang sudah disetujui Verifikator.
+	// Penjadwalan pertemuan tambahan tetap diperbolehkan (tidak diblokir),
+	// namun berisiko tidak dihitung JP-nya (JPCollected = 0) dan tetap dibatasi maks. 4 JP/sesi & 4 JP/orang/bulan saat sertifikat terbit.
+	targetMonth := extractYearMonth(input.ScheduledDate)
+	countInMonth := countSessionMeetingsInMonth(session, targetMonth, uuid.Nil)
+	totalInSession := countSessionMeetingsTotal(session, uuid.Nil)
+	jpQuotaExceeded := countInMonth >= sessiondomain.MaxMeetingsPerMonth || totalInSession >= sessiondomain.MaxMeetingsPerSession
+	jpForMeeting := sessiondomain.JPPerMeeting
+	if jpQuotaExceeded {
+		jpForMeeting = 0
 	}
 
 	meetingType := input.MeetingType
@@ -1865,7 +1960,7 @@ func (u *sessionUsecase) AddMeeting(ctx context.Context, sessionID uuid.UUID, cu
 		MeetingType:   meetingType,
 		Location:      input.Location,
 		Summary:       input.Summary,
-		JPCollected:   2, // 1 pertemuan = 2 JP
+		JPCollected:   jpForMeeting, // 2 JP untuk 2 pertemuan pertama/bulan; 0 JP jika melebihi kuota bulanan
 		Status:        status,
 	}
 
@@ -1885,6 +1980,23 @@ func (u *sessionUsecase) AddMeeting(ctx context.Context, sessionID uuid.UUID, cu
 	}
 	_ = u.sessionRepo.AddPertemuan(ctx, pertemuan)
 
+	meetingDesc := fmt.Sprintf("Jadwal Pertemuan #%d \"%s\" (%s%s) berhasil dibuat.",
+		meeting.MeetingNumber,
+		meeting.Title,
+		meeting.MeetingType,
+		func() string {
+			if strings.TrimSpace(meeting.ScheduledDate) != "" {
+				return ", " + strings.TrimSpace(meeting.ScheduledDate)
+			}
+			return ""
+		}(),
+	)
+	jpWarning := ""
+	if jpQuotaExceeded {
+		jpWarning = fmt.Sprintf("Peringatan: Bulan %s sudah memiliki %d pertemuan (4 JP). Pertemuan tambahan tetap tersimpan namun JP tidak dihitung untuk sertifikat.", targetMonth, countInMonth)
+		meetingDesc = meetingDesc + " " + jpWarning
+	}
+
 	u.recordActivity(
 		ctx,
 		session,
@@ -1895,27 +2007,19 @@ func (u *sessionUsecase) AddMeeting(ctx context.Context, sessionID uuid.UUID, cu
 		sessiondomain.ActivityCatPertemuan,
 		"meeting_created",
 		fmt.Sprintf("Pertemuan #%d Ditambahkan", meeting.MeetingNumber),
-		fmt.Sprintf("Jadwal Pertemuan #%d \"%s\" (%s%s) berhasil dibuat.",
-			meeting.MeetingNumber,
-			meeting.Title,
-			meeting.MeetingType,
-			func() string {
-				if strings.TrimSpace(meeting.ScheduledDate) != "" {
-					return ", " + strings.TrimSpace(meeting.ScheduledDate)
-				}
-				return ""
-			}(),
-		),
+		meetingDesc,
 		"meeting",
 		meeting.ID.String(),
 		fmt.Sprintf("Pertemuan #%d — %s", meeting.MeetingNumber, meeting.Title),
 		map[string]interface{}{
-			"meeting_number": meeting.MeetingNumber,
-			"title":          meeting.Title,
-			"scheduled_date": meeting.ScheduledDate,
-			"meeting_type":   meeting.MeetingType,
-			"location":       meeting.Location,
-			"jp_collected":   meeting.JPCollected,
+			"meeting_number":    meeting.MeetingNumber,
+			"title":             meeting.Title,
+			"scheduled_date":    meeting.ScheduledDate,
+			"meeting_type":      meeting.MeetingType,
+			"location":          meeting.Location,
+			"jp_collected":      meeting.JPCollected,
+			"jp_quota_exceeded": jpQuotaExceeded,
+			"jp_warning":        jpWarning,
 		},
 	)
 
@@ -1991,7 +2095,7 @@ func (u *sessionUsecase) UpdateMeeting(ctx context.Context, sessionID uuid.UUID,
 	if input.Title != "" {
 		meeting.Title = input.Title
 	}
-	if input.ScheduledDate != "" {
+	if strings.TrimSpace(input.ScheduledDate) != "" {
 		meeting.ScheduledDate = input.ScheduledDate
 	}
 	if input.MeetingType != "" {
@@ -2014,8 +2118,14 @@ func (u *sessionUsecase) UpdateMeeting(ctx context.Context, sessionID uuid.UUID,
 	if input.Summary != "" {
 		meeting.Summary = input.Summary
 	}
-	if input.JPCollected > 0 {
-		meeting.JPCollected = input.JPCollected
+	// Aturan Resmi: 1 pertemuan = 2 JP untuk maks. 2 pertemuan/sesi (4 JP/sesi) dan maks. 2 pertemuan/bulan;
+	// jika sudah melebihi kuota, perubahan jadwal tetap diperbolehkan namun JP pertemuan ini tidak dihitung (0 JP).
+	effectiveMonth := extractYearMonth(meeting.ScheduledDate)
+	if countSessionMeetingsInMonth(session, effectiveMonth, meeting.ID) >= sessiondomain.MaxMeetingsPerMonth ||
+		countEarlierSessionMeetingsTotal(session, meeting.ID, meeting.MeetingNumber) >= sessiondomain.MaxMeetingsPerSession {
+		meeting.JPCollected = 0
+	} else {
+		meeting.JPCollected = sessiondomain.JPPerMeeting
 	}
 	if input.Status != "" {
 		status := "draft"
@@ -2152,7 +2262,7 @@ func (u *sessionUsecase) AddPeserta(ctx context.Context, sessionID uuid.UUID, in
 		SatuanKerja:   input.SatuanKerja,
 		RoleInSession: role,
 		CurrentJP:     0,
-		TargetJP:      6,
+		TargetJP:      sessiondomain.MaxMonthlyJPPerPerson,
 		Status:        "active",
 	}
 	if err := u.sessionRepo.AddPeserta(ctx, peserta); err != nil {
@@ -2490,9 +2600,26 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 		_ = u.sessionRepo.UpdatePertemuan(ctx, targetPertemuan)
 	}
 
-	jp := input.JPCollected
-	if jp <= 0 {
-		jp = 2
+	// Aturan Resmi: 1 pertemuan = 2 JP untuk maks. 2 pertemuan/sesi (4 JP/sesi) dan maks. 2 pertemuan/bulan;
+	// serta terhubung ke kuota JP Bulanan pegawai lintas seluruh sesi (maks. 4 JP/orang/bulan, baik sesi aktif maupun disetujui).
+	// Pertemuan tambahan tetap bisa dicatat namun JP tidak dihitung (0 JP) apabila kuota bulanan sudah terpenuhi.
+	pertemuanMonth := extractYearMonth(targetPertemuan.ScheduledDate)
+	earlierInMonth := countEarlierSessionMeetingsInMonth(session, pertemuanMonth, targetPertemuan.ID, targetPertemuan.MeetingNumber)
+	earlierInSession := countEarlierSessionMeetingsTotal(session, targetPertemuan.ID, targetPertemuan.MeetingNumber)
+	jp := sessiondomain.JPPerMeeting
+	if earlierInMonth >= sessiondomain.MaxMeetingsPerMonth || earlierInSession >= sessiondomain.MaxMeetingsPerSession {
+		jp = 0
+	} else if strings.TrimSpace(input.NIP) != "" {
+		alreadyMonthlyJP := 0
+		if committedJP, errSum := u.sessionRepo.SumCommittedMonthlyJPByNIP(ctx, input.NIP, pertemuanMonth, sessionID, session.CreatedAt); errSum == nil {
+			alreadyMonthlyJP = committedJP
+		} else if approvedJP, errApp := u.sessionRepo.SumApprovedMonthlyJPByNIP(ctx, input.NIP, pertemuanMonth, sessionID); errApp == nil {
+			alreadyMonthlyJP = approvedJP
+		}
+		projectedMonthlyJP := alreadyMonthlyJP + (earlierInMonth * sessiondomain.JPPerMeeting)
+		if projectedMonthlyJP >= sessiondomain.MaxMonthlyJPPerPerson {
+			jp = 0
+		}
 	}
 	status := input.Status
 	if status == "" {
@@ -2731,6 +2858,26 @@ func (u *sessionUsecase) ListActivityLogs(ctx context.Context, sessionID uuid.UU
 	return u.sessionRepo.ListActivityLogs(ctx, sessionID, category)
 }
 
+func ensureSessionChatOpen(session *sessiondomain.Session) error {
+	if session == nil {
+		return nil
+	}
+	switch session.Status {
+	case sessiondomain.StatusAwaitingParticipantResult:
+		return fmt.Errorf("%w: diskusi sesi telah ditutup karena %s telah mengajukan penyelesaian sesi", sharederrors.ErrBadRequest, practitionerRoleLabel(session.Type))
+	case sessiondomain.StatusPending:
+		return fmt.Errorf("%w: diskusi sesi telah ditutup karena sesi sedang menunggu persetujuan akhir Verifikator", sharederrors.ErrBadRequest)
+	case sessiondomain.StatusCompleted:
+		return fmt.Errorf("%w: diskusi sesi telah ditutup karena sesi telah selesai dan disetujui", sharederrors.ErrBadRequest)
+	case sessiondomain.StatusCancelled:
+		return fmt.Errorf("%w: diskusi sesi telah ditutup karena sesi telah dibatalkan", sharederrors.ErrBadRequest)
+	case sessiondomain.StatusDeclined:
+		return fmt.Errorf("%w: diskusi sesi telah ditutup karena pengajuan sesi ditolak oleh %s", sharederrors.ErrBadRequest, practitionerRoleLabel(session.Type))
+	default:
+		return nil
+	}
+}
+
 func (u *sessionUsecase) resolveChatParticipantAndSession(ctx context.Context, sessionID uuid.UUID, currentUserID uuid.UUID, role userdomain.Role) (*sessiondomain.Session, string, string, string, error) {
 	session, err := u.GetSession(ctx, sessionID, currentUserID, role)
 	if err != nil {
@@ -2844,6 +2991,9 @@ func (u *sessionUsecase) SendChatMessage(ctx context.Context, sessionID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureSessionChatOpen(session); err != nil {
+		return nil, err
+	}
 
 	msg := &sessiondomain.SessionChatMessage{
 		ID:                uuid.New(),
@@ -2940,7 +3090,11 @@ func (u *sessionUsecase) SendChatMessage(ctx context.Context, sessionID uuid.UUI
 }
 
 func (u *sessionUsecase) UpdateChatMessage(ctx context.Context, sessionID uuid.UUID, messageID uuid.UUID, currentUserID uuid.UUID, role userdomain.Role, input sessiondomain.UpdateChatMessageInput) (*sessiondomain.SessionChatMessage, error) {
-	if _, _, _, err := u.ResolveChatParticipantInfo(ctx, sessionID, currentUserID, role); err != nil {
+	session, _, _, _, err := u.resolveChatParticipantAndSession(ctx, sessionID, currentUserID, role)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureSessionChatOpen(session); err != nil {
 		return nil, err
 	}
 
@@ -2974,8 +3128,11 @@ func (u *sessionUsecase) UpdateChatMessage(ctx context.Context, sessionID uuid.U
 }
 
 func (u *sessionUsecase) DeleteChatMessage(ctx context.Context, sessionID uuid.UUID, messageID uuid.UUID, currentUserID uuid.UUID, role userdomain.Role) (*sessiondomain.SessionChatMessage, error) {
-	actorName, _, actorRole, err := u.ResolveChatParticipantInfo(ctx, sessionID, currentUserID, role)
+	session, actorName, _, actorRole, err := u.resolveChatParticipantAndSession(ctx, sessionID, currentUserID, role)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureSessionChatOpen(session); err != nil {
 		return nil, err
 	}
 
@@ -3072,8 +3229,11 @@ func (u *sessionUsecase) ToggleStarChatMessage(ctx context.Context, sessionID uu
 }
 
 func (u *sessionUsecase) VoteChatPoll(ctx context.Context, sessionID uuid.UUID, messageID uuid.UUID, currentUserID uuid.UUID, role userdomain.Role, input sessiondomain.VoteChatPollInput) (*sessiondomain.SessionChatMessage, error) {
-	voterName, voterNIP, voterRole, err := u.ResolveChatParticipantInfo(ctx, sessionID, currentUserID, role)
+	session, voterName, voterNIP, voterRole, err := u.resolveChatParticipantAndSession(ctx, sessionID, currentUserID, role)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureSessionChatOpen(session); err != nil {
 		return nil, err
 	}
 
@@ -3157,23 +3317,170 @@ func certTypeCode(t sessiondomain.SessionType) string {
 	}
 }
 
+func extractYearMonth(dateStr string) string {
+	clean := strings.TrimSpace(dateStr)
+	if clean != "" {
+		// Standard YYYY-MM... or YYYY/MM...
+		if len(clean) >= 7 && (clean[4] == '-' || clean[4] == '/') &&
+			clean[0] >= '0' && clean[0] <= '9' && clean[5] >= '0' && clean[5] <= '9' {
+			return clean[:4] + "-" + clean[5:7]
+		}
+		// DD-MM-YYYY or DD/MM/YYYY
+		if len(clean) >= 10 && (clean[2] == '-' || clean[2] == '/') && (clean[5] == '-' || clean[5] == '/') {
+			return clean[6:10] + "-" + clean[3:5]
+		}
+		layouts := []string{
+			time.RFC3339,
+			"2006-01-02 15:04:05",
+			"2006-01-02 15:04",
+			"2006-01-02",
+			"02-01-2006",
+			"02/01/2006",
+			"02 Jan 2006",
+		}
+		for _, layout := range layouts {
+			if t, err := time.Parse(layout, clean); err == nil {
+				return t.Format("2006-01")
+			}
+		}
+	}
+	wib := time.FixedZone("WIB", 7*3600)
+	return time.Now().In(wib).Format("2006-01")
+}
+
+func countSessionMeetingsTotal(session *sessiondomain.Session, excludeMeetingID uuid.UUID) int {
+	if session == nil {
+		return 0
+	}
+	seen := make(map[uuid.UUID]struct{})
+	for _, m := range session.Meetings {
+		if excludeMeetingID != uuid.Nil && m.ID == excludeMeetingID {
+			continue
+		}
+		seen[m.ID] = struct{}{}
+	}
+	for _, p := range session.PertemuanList {
+		if excludeMeetingID != uuid.Nil && p.ID == excludeMeetingID {
+			continue
+		}
+		seen[p.ID] = struct{}{}
+	}
+	return len(seen)
+}
+
+func countEarlierSessionMeetingsTotal(session *sessiondomain.Session, currentMeetingID uuid.UUID, currentMeetingNumber int) int {
+	if session == nil {
+		return 0
+	}
+	seen := make(map[uuid.UUID]struct{})
+	for _, m := range session.Meetings {
+		if m.ID == currentMeetingID {
+			continue
+		}
+		if m.MeetingNumber < currentMeetingNumber {
+			seen[m.ID] = struct{}{}
+		}
+	}
+	for _, p := range session.PertemuanList {
+		if p.ID == currentMeetingID {
+			continue
+		}
+		if p.MeetingNumber < currentMeetingNumber {
+			seen[p.ID] = struct{}{}
+		}
+	}
+	return len(seen)
+}
+
+func countSessionMeetingsInMonth(session *sessiondomain.Session, targetMonth string, excludeMeetingID uuid.UUID) int {
+	if session == nil || targetMonth == "" {
+		return 0
+	}
+	seen := make(map[uuid.UUID]struct{})
+	count := 0
+	for _, m := range session.Meetings {
+		if excludeMeetingID != uuid.Nil && m.ID == excludeMeetingID {
+			continue
+		}
+		if extractYearMonth(m.ScheduledDate) == targetMonth {
+			seen[m.ID] = struct{}{}
+			count++
+		}
+	}
+	for _, p := range session.PertemuanList {
+		if excludeMeetingID != uuid.Nil && p.ID == excludeMeetingID {
+			continue
+		}
+		if _, dup := seen[p.ID]; dup {
+			continue
+		}
+		if extractYearMonth(p.ScheduledDate) == targetMonth {
+			seen[p.ID] = struct{}{}
+			count++
+		}
+	}
+	return count
+}
+
+func countEarlierSessionMeetingsInMonth(session *sessiondomain.Session, targetMonth string, currentMeetingID uuid.UUID, currentMeetingNumber int) int {
+	if session == nil || targetMonth == "" {
+		return 0
+	}
+	seen := make(map[uuid.UUID]struct{})
+	count := 0
+	for _, m := range session.Meetings {
+		if m.ID == currentMeetingID {
+			continue
+		}
+		if extractYearMonth(m.ScheduledDate) == targetMonth && m.MeetingNumber < currentMeetingNumber {
+			seen[m.ID] = struct{}{}
+			count++
+		}
+	}
+	for _, p := range session.PertemuanList {
+		if p.ID == currentMeetingID {
+			continue
+		}
+		if _, dup := seen[p.ID]; dup {
+			continue
+		}
+		if extractYearMonth(p.ScheduledDate) == targetMonth && p.MeetingNumber < currentMeetingNumber {
+			seen[p.ID] = struct{}{}
+			count++
+		}
+	}
+	return count
+}
+
 func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, session *sessiondomain.Session) {
 	if session == nil {
 		return
 	}
 	now := time.Now().UTC()
-	year := now.Year()
+	wib := time.FixedZone("WIB", 7*3600)
+	nowWIB := now.In(wib)
+	year := nowWIB.Year()
+	approvalYearMonth := nowWIB.Format("2006-01")
+
 	sessionPrefix := strings.ToUpper(strings.ReplaceAll(session.ID.String(), "-", ""))
 	if len(sessionPrefix) > 4 {
 		sessionPrefix = sessionPrefix[:4]
 	}
 	tCode := certTypeCode(session.Type)
 
+	practUser := session.Practitioner
+	if practUser == nil && session.PractitionerID != uuid.Nil {
+		practUser, _ = u.userRepo.FindByID(ctx, session.PractitionerID)
+	}
 	practName := ""
 	practNIP := ""
-	if session.Practitioner != nil {
-		practName = strings.TrimSpace(session.Practitioner.FullName)
-		practNIP = strings.TrimSpace(session.Practitioner.NIP)
+	practJabatan := ""
+	practUnitKerja := ""
+	if practUser != nil {
+		practName = strings.TrimSpace(practUser.FullName)
+		practNIP = strings.TrimSpace(practUser.NIP)
+		practJabatan = strings.TrimSpace(practUser.Jabatan)
+		practUnitKerja = strings.TrimSpace(practUser.UnitKerja)
 	}
 	title := strings.TrimSpace(session.Title)
 	if title == "" {
@@ -3184,15 +3491,83 @@ func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, 
 	}
 
 	type participantCandidate struct {
-		PesertaID *uuid.UUID
-		NIP       string
-		Nama      string
-		Jabatan   string
-		UnitKerja string
-		JP        int
+		PesertaID     *uuid.UUID
+		NIP           string
+		Nama          string
+		Jabatan       string
+		UnitKerja     string
+		RecipientRole string // "peserta" | "coach" | "mentor" | "consultant"
+		JP            int
 	}
 
-	candidates := make([]participantCandidate, 0, len(session.PesertaList))
+	// Hitung JP maksimal yang layak disetujui per orang pada sesi ini (maks 4 JP = 2 pertemuan x 2 JP)
+	clampSessionJP := func(raw int) int {
+		if raw <= 0 {
+			raw = sessiondomain.JPPerMeeting
+		}
+		if raw > sessiondomain.MaxMonthlyJPPerPerson {
+			raw = sessiondomain.MaxMonthlyJPPerPerson
+		}
+		return raw
+	}
+
+	// Hitung JP aktual berdasarkan pertemuan yang selesai (1 pertemuan = 2 JP, maks 2 pertemuan = 4 JP/bulan)
+	calcEligibleJPFromMeetings := func(participantNIP string) (int, bool) {
+		if len(session.PertemuanList) == 0 && len(session.Meetings) == 0 {
+			return 0, false
+		}
+		cleanNIP := strings.TrimSpace(participantNIP)
+		monthCount := make(map[string]int)
+		counted := 0
+		if len(session.PertemuanList) > 0 {
+			for _, p := range session.PertemuanList {
+				isEligible := false
+				if cleanNIP != "" && len(p.CatatanList) > 0 {
+					for _, c := range p.CatatanList {
+						if strings.EqualFold(strings.TrimSpace(c.NIP), cleanNIP) &&
+							(c.Status == "completed" || c.Status == "verified" || strings.TrimSpace(c.Pembahasan) != "" || strings.TrimSpace(c.Tujuan) != "") {
+							isEligible = true
+							break
+						}
+					}
+				} else if strings.EqualFold(p.Status, "completed") || strings.EqualFold(p.Status, "lengkap") || len(p.CatatanList) > 0 {
+					isEligible = true
+				}
+				if !isEligible {
+					continue
+				}
+				ym := extractYearMonth(p.ScheduledDate)
+				if monthCount[ym] < sessiondomain.MaxMeetingsPerMonth {
+					monthCount[ym]++
+					counted++
+				}
+			}
+		} else {
+			for _, m := range session.Meetings {
+				if !strings.EqualFold(m.Status, "completed") && !strings.EqualFold(m.Status, "lengkap") {
+					continue
+				}
+				ym := extractYearMonth(m.ScheduledDate)
+				if monthCount[ym] < sessiondomain.MaxMeetingsPerMonth {
+					monthCount[ym]++
+					counted++
+				}
+			}
+		}
+		if counted == 0 {
+			return 0, false
+		}
+		jp := counted * sessiondomain.JPPerMeeting
+		if jp > sessiondomain.MaxMonthlyJPPerPerson {
+			jp = sessiondomain.MaxMonthlyJPPerPerson
+		}
+		return jp, true
+	}
+
+	candidates := make([]participantCandidate, 0, len(session.PesertaList)+1)
+	seenNIPs := make(map[string]struct{})
+	maxParticipantJP := 0
+
 	if len(session.PesertaList) > 0 {
 		for i := range session.PesertaList {
 			p := session.PesertaList[i]
@@ -3200,24 +3575,30 @@ func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, 
 			if pNIP == "" {
 				continue
 			}
-			jp := p.CurrentJP
-			if jp <= 0 {
-				jp = session.CurrentJP
+			jp, hasMeetings := calcEligibleJPFromMeetings(pNIP)
+			if !hasMeetings {
+				jp = p.CurrentJP
+				if jp <= 0 {
+					jp = session.CurrentJP
+				}
+				if jp <= 0 {
+					jp = session.TargetJP
+				}
 			}
-			if jp <= 0 {
-				jp = session.TargetJP
-			}
-			if jp <= 0 {
-				jp = 2
+			jp = clampSessionJP(jp)
+			if jp > maxParticipantJP {
+				maxParticipantJP = jp
 			}
 			idCopy := p.ID
+			seenNIPs[strings.ToLower(pNIP)] = struct{}{}
 			candidates = append(candidates, participantCandidate{
-				PesertaID: &idCopy,
-				NIP:       pNIP,
-				Nama:      strings.TrimSpace(p.Nama),
-				Jabatan:   strings.TrimSpace(p.Jabatan),
-				UnitKerja: strings.TrimSpace(p.UnitKerja),
-				JP:        jp,
+				PesertaID:     &idCopy,
+				NIP:           pNIP,
+				Nama:          strings.TrimSpace(p.Nama),
+				Jabatan:       strings.TrimSpace(p.Jabatan),
+				UnitKerja:     strings.TrimSpace(p.UnitKerja),
+				RecipientRole: "peserta",
+				JP:            jp,
 			})
 		}
 	} else if session.Client != nil {
@@ -3225,32 +3606,99 @@ func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, 
 		if cNIP == "" {
 			cNIP = session.ClientID.String()[:8]
 		}
-		jp := session.CurrentJP
-		if jp <= 0 {
-			jp = session.TargetJP
+		jp, hasMeetings := calcEligibleJPFromMeetings(cNIP)
+		if !hasMeetings {
+			jp = session.CurrentJP
+			if jp <= 0 {
+				jp = session.TargetJP
+			}
 		}
-		if jp <= 0 {
-			jp = 2
+		jp = clampSessionJP(jp)
+		if jp > maxParticipantJP {
+			maxParticipantJP = jp
 		}
+		seenNIPs[strings.ToLower(cNIP)] = struct{}{}
 		candidates = append(candidates, participantCandidate{
-			NIP:       cNIP,
-			Nama:      strings.TrimSpace(session.Client.FullName),
-			Jabatan:   strings.TrimSpace(session.Client.Jabatan),
-			UnitKerja: strings.TrimSpace(session.Client.UnitKerja),
-			JP:        jp,
+			NIP:           cNIP,
+			Nama:          strings.TrimSpace(session.Client.FullName),
+			Jabatan:       strings.TrimSpace(session.Client.Jabatan),
+			UnitKerja:     strings.TrimSpace(session.Client.UnitKerja),
+			RecipientRole: "peserta",
+			JP:            jp,
 		})
+	}
+
+	// Coach / Mentor / Consultant juga berhak menerima JP & sertifikat saat Verifikator menyetujui sesi
+	if practUser != nil {
+		targetPractNIP := practNIP
+		if targetPractNIP == "" && session.PractitionerID != uuid.Nil {
+			targetPractNIP = session.PractitionerID.String()[:8]
+		}
+		if targetPractNIP != "" {
+			if _, exists := seenNIPs[strings.ToLower(targetPractNIP)]; !exists {
+				practJP, hasMeetings := calcEligibleJPFromMeetings("")
+				if !hasMeetings {
+					practJP = session.CurrentJP
+					if practJP <= 0 {
+						practJP = maxParticipantJP
+					}
+					if practJP <= 0 {
+						practJP = session.TargetJP
+					}
+				}
+				practJP = clampSessionJP(practJP)
+				seenNIPs[strings.ToLower(targetPractNIP)] = struct{}{}
+				candidates = append(candidates, participantCandidate{
+					NIP:           targetPractNIP,
+					Nama:          practName,
+					Jabatan:       practJabatan,
+					UnitKerja:     practUnitKerja,
+					RecipientRole: strings.ToLower(practitionerRoleLabel(session.Type)),
+					JP:            practJP,
+				})
+			}
+		}
 	}
 
 	for idx, cand := range candidates {
 		if cand.Nama == "" {
-			cand.Nama = "Peserta CMC"
+			if cand.RecipientRole != "peserta" {
+				cand.Nama = practitionerRoleLabel(session.Type)
+			} else {
+				cand.Nama = "Peserta CMC"
+			}
 		}
-		// Unique per-participant code (deterministic prefix + cryptographic random suffix)
+
+		// Aturan Resmi: Maksimal 4 JP per orang per bulan lintas seluruh sesi yang disetujui Verifikator.
+		// Berlaku untuk Peserta maupun Coach / Mentor / Consultant.
+		approvedJP := cand.JP
+		if alreadyEarnedJP, errSum := u.sessionRepo.SumApprovedMonthlyJPByNIP(ctx, cand.NIP, approvalYearMonth, session.ID); errSum == nil {
+			remainingQuota := sessiondomain.MaxMonthlyJPPerPerson - alreadyEarnedJP
+			if remainingQuota <= 0 {
+				slog.Info("Skipping certificate issuance: recipient already reached monthly 4 JP cap across sessions",
+					"session_id", session.ID,
+					"nip", cand.NIP,
+					"recipient_role", cand.RecipientRole,
+					"month", approvalYearMonth,
+					"already_earned_jp", alreadyEarnedJP,
+				)
+				continue
+			}
+			if approvedJP > remainingQuota {
+				approvedJP = remainingQuota
+			}
+		}
+
+		// Unique per-recipient code (deterministic prefix + cryptographic random suffix)
 		randSuffix := generateShortRandomAlnum(6)
 		certCode := fmt.Sprintf("CMC-%d-%s-%s", year, sessionPrefix, randSuffix)
-		certNum := fmt.Sprintf("SER/CMC-%s/%d/%s-P%02d-%s", tCode, year, sessionPrefix, idx+1, randSuffix[:4])
+		roleSuffix := fmt.Sprintf("P%02d", idx+1)
+		if cand.RecipientRole != "peserta" {
+			roleSuffix = "PR"
+		}
+		certNum := fmt.Sprintf("SER/CMC-%s/%d/%s-%s-%s", tCode, year, sessionPrefix, roleSuffix, randSuffix[:4])
 
-		hashInput := fmt.Sprintf("%s|%s|%s|%s|%d", session.ID.String(), cand.NIP, certCode, certNum, now.UnixNano())
+		hashInput := fmt.Sprintf("%s|%s|%s|%s|%s|%d", session.ID.String(), cand.NIP, cand.RecipientRole, certCode, certNum, now.UnixNano())
 		sum := sha256.Sum256([]byte(hashInput))
 		hashHex := hex.EncodeToString(sum[:])
 
@@ -3262,6 +3710,7 @@ func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, 
 			PesertaNama:       cand.Nama,
 			PesertaJabatan:    cand.Jabatan,
 			PesertaUnitKerja:  cand.UnitKerja,
+			RecipientRole:     cand.RecipientRole,
 			CertificateCode:   certCode,
 			CertificateNumber: certNum,
 			VerificationHash:  hashHex,
@@ -3271,12 +3720,12 @@ func (u *sessionUsecase) generateUniqueSessionCertificates(ctx context.Context, 
 			PractitionerNIP:   practNIP,
 			VerifikatorName:   strings.TrimSpace(session.AtasanNama),
 			VerifikatorNIP:    strings.TrimSpace(session.AtasanNIP),
-			JPEarned:          cand.JP,
+			JPEarned:          approvedJP,
 			IssuedAt:          now,
 			Status:            "VALID",
 		}
 		if err := u.sessionRepo.UpsertSessionCertificate(ctx, cert); err != nil {
-			slog.Warn("Failed to upsert unique participant certificate", "session_id", session.ID, "nip", cand.NIP, "error", err)
+			slog.Warn("Failed to upsert unique recipient certificate", "session_id", session.ID, "nip", cand.NIP, "recipient_role", cand.RecipientRole, "error", err)
 		}
 	}
 }
@@ -3313,6 +3762,48 @@ func (u *sessionUsecase) ListSessionCertificates(ctx context.Context, sessionID 
 
 func (u *sessionUsecase) VerifyCertificateByCode(ctx context.Context, code string) (*sessiondomain.SessionCertificate, error) {
 	return u.sessionRepo.FindCertificateByCodeAndTrackScan(ctx, code)
+}
+
+func (u *sessionUsecase) GetMyJPSummary(ctx context.Context, currentUserID uuid.UUID, role userdomain.Role, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	user, err := u.userRepo.FindByID(ctx, currentUserID)
+	if err != nil || user == nil {
+		return nil, sharederrors.ErrUnauthorized
+	}
+
+	// Lazily ensure completed sessions involving this user (as Peserta or Practitioner) have certificates persisted
+	if sessions, errList := u.ListUserSessions(ctx, currentUserID, role); errList == nil {
+		for i := range sessions {
+			if sessions[i].Status == sessiondomain.StatusCompleted {
+				u.generateUniqueSessionCertificates(ctx, &sessions[i])
+			}
+		}
+	}
+
+	summary, err := u.sessionRepo.GetEmployeeJPSummaryByNIP(ctx, strings.TrimSpace(user.NIP), year, yearMonth)
+	if err != nil {
+		return nil, err
+	}
+	if summary.Nama == "" {
+		summary.Nama = strings.TrimSpace(user.FullName)
+	}
+	return summary, nil
+}
+
+func (u *sessionUsecase) GetEmployeeJPSummaryByNIP(ctx context.Context, nip string, year int, yearMonth string) (*sessiondomain.EmployeeJPSummary, error) {
+	cleanNIP := strings.TrimSpace(nip)
+	if cleanNIP == "" {
+		return nil, fmt.Errorf("%w: NIP pegawai wajib diisi", sharederrors.ErrBadRequest)
+	}
+	summary, err := u.sessionRepo.GetEmployeeJPSummaryByNIP(ctx, cleanNIP, year, yearMonth)
+	if err != nil {
+		return nil, err
+	}
+	if summary.Nama == "" {
+		if user, errU := u.userRepo.FindByNIP(ctx, cleanNIP); errU == nil && user != nil {
+			summary.Nama = strings.TrimSpace(user.FullName)
+		}
+	}
+	return summary, nil
 }
 
 func (u *sessionUsecase) ResendNotification(ctx context.Context, sessionID uuid.UUID, currentUserID uuid.UUID) error {

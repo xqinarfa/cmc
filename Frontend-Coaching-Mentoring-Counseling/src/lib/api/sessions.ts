@@ -273,6 +273,7 @@ export interface ApiSessionCertificate {
   peserta_nama: string;
   peserta_jabatan?: string;
   peserta_unit_kerja?: string;
+  recipient_role?: string;
   certificate_code: string;
   certificate_number: string;
   verification_hash: string;
@@ -303,6 +304,7 @@ export interface ApiSession {
   session_format?: string;   // "1-on-1" | "1-on-group"
   token?: string;
   current_jp?: number;
+  practitioner_current_jp?: number;
   target_jp?: number;
   progress_note?: string;
   alert_type?: string;       // "amber" | "red"
@@ -880,6 +882,58 @@ export async function sendSessionChatPoll(
   });
 }
 
+export interface UploadedCatatanAttachment {
+  name: string;
+  url: string;
+  mime_type?: string;
+  size?: number;
+}
+
+export async function uploadCatatanFile(
+  sessionId: string,
+  file: File,
+  kind: "action_learning" | "bukti_foto",
+): Promise<UploadedCatatanAttachment> {
+  const optimizedFile =
+    kind === "bukti_foto"
+      ? await convertImageToWebp(file, {
+          maxWidth: 1600,
+          maxHeight: 1600,
+          quality: 0.85,
+        })
+      : file;
+
+  const formData = new FormData();
+  formData.append("file", optimizedFile);
+  formData.append("kind", kind);
+
+  const res = await fetch(`${API_BASE}/sessions/${sessionId}/catatan/upload`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${getAuthToken()}`,
+    },
+    body: formData,
+  });
+
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      message = body.error || body.message || message;
+    } catch {}
+    throw new Error(message);
+  }
+
+  const body = await res.json();
+  const data = body.data ?? body;
+  return {
+    name: data.name || optimizedFile.name,
+    url: data.url || "",
+    mime_type: data.mime_type,
+    size: data.size,
+  };
+}
+
 export async function uploadSessionChatFile(
   sessionId: string,
   file: File,
@@ -1263,6 +1317,50 @@ export async function fetchPractitioners(role?: string): Promise<ApiUser[]> {
 
 export async function fetchCurrentUser(): Promise<ApiUser> {
   return apiFetch<ApiUser>("/users/me");
+}
+
+export interface ApiEmployeeJPSummary {
+  nip: string;
+  nama?: string;
+  year: number;
+  month: string;
+  monthly_jp: number;
+  max_monthly_jp: number;
+  remaining_monthly_jp: number;
+  is_monthly_quota_reached: boolean;
+  annual_jp: number;
+  target_annual_jp: number;
+  remaining_annual_jp: number;
+  coaching_jp: number;
+  mentoring_jp: number;
+  counseling_jp: number;
+  peserta_jp: number;
+  practitioner_jp: number;
+}
+
+export async function fetchMyJpSummary(
+  year?: number,
+  month?: string
+): Promise<ApiEmployeeJPSummary> {
+  const qs = new URLSearchParams();
+  if (year && year > 0) qs.set("year", String(year));
+  if (month && month.trim()) qs.set("month", month.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<ApiEmployeeJPSummary>(`/users/me/jp-summary${suffix}`);
+}
+
+export async function fetchEmployeeJpSummaryByNip(
+  nip: string,
+  year?: number,
+  month?: string
+): Promise<ApiEmployeeJPSummary> {
+  const qs = new URLSearchParams();
+  if (year && year > 0) qs.set("year", String(year));
+  if (month && month.trim()) qs.set("month", month.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<ApiEmployeeJPSummary>(
+    `/pegawai/${encodeURIComponent(nip.trim())}/jp-summary${suffix}`
+  );
 }
 
 export async function updateCurrentUserProfile(

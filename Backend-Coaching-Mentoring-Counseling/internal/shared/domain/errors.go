@@ -20,7 +20,7 @@ var (
 	ErrRateLimitExceeded    = errors.New("too many requests, please slow down")
 	ErrPractitionerNotFound = errors.New("practitioner not found or role is invalid")
 	ErrPegawaiNotFound      = errors.New("pegawai not found in SIK")
-	ErrMaxMonthlyMeetingsExceeded = errors.New("maksimal 2 pertemuan per bulan per jenis kegiatan (1 pertemuan = 2 JP)")
+	ErrMaxMonthlyMeetingsExceeded = errors.New("maksimal 2 pertemuan (4 JP) per bulan untuk setiap sesi (1 pertemuan = 2 JP)")
 	ErrSessionNotVerified   = errors.New("pertemuan hanya dapat ditambahkan setelah sesi diverifikasi dan disetujui oleh atasan / pejabat penilai")
 	ErrSessionAlreadyCompleted = errors.New("sesi sudah ditandai selesai sehingga tidak dapat menambah pertemuan baru")
 )

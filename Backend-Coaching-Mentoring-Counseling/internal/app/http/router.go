@@ -223,6 +223,14 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 				userGroup.PUT("/me/availability", cfg.UserHandler.UpdateMyAvailability)
 				userGroup.PATCH("/me/availability", cfg.UserHandler.UpdateMyAvailability)
 				userGroup.GET("/practitioners", cfg.UserHandler.ListPractitioners)
+				if cfg.SessionHandler != nil {
+					userGroup.GET("/me/jp-summary", cfg.SessionHandler.GetMyJPSummary)
+				}
+			}
+
+			// Employee JP Summary by NIP (Peserta & Coach/Mentor/Consultant)
+			if cfg.SessionHandler != nil {
+				authenticated.GET("/pegawai/:nip/jp-summary", cfg.SessionHandler.GetEmployeeJPSummaryByNIP)
 			}
 
 			// Module SIK (Protected: get logged-in user SIK data)
@@ -285,6 +293,7 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 
 				// Child: session_pertemuan_peserta_catatan
 				sessionsGroup.POST("/:id/catatan", cfg.SessionHandler.SaveCatatanPertemuan)
+				sessionsGroup.POST("/:id/catatan/upload", cfg.SessionHandler.UploadCatatanAttachment)
 
 				// Child: session_activity_logs (Audit & Tracking)
 				sessionsGroup.GET("/:id/activities", cfg.SessionHandler.ListActivityLogs)

@@ -33,7 +33,7 @@ export default function SesiBaruSidebar({ currentStep }: SesiBaruSidebarProps) {
           <div className="flex items-start gap-2.5">
             <span className="size-[5px] rounded-full bg-[#1e5fa8] mt-2 shrink-0" />
             <p className="leading-[19.38px]">
-              Maks. <strong className="font-semibold text-[#0f172a]">2 pertemuan</strong> dapat diklaim per bulan per jenis kegiatan.
+              Pembuatan sesi &amp; pertemuan tidak dibatasi, namun JP yang dihitung maks. <strong className="font-semibold text-[#0f172a]">2 pertemuan (4 JP)</strong> per bulan per orang lintas sesi.
             </p>
           </div>
 
