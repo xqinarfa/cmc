@@ -1,3 +1,4 @@
+import { withBasePath } from "@/lib/basePath";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
@@ -72,7 +73,7 @@ export const metadata: Metadata = {
       "Platform terintegrasi Coaching, Mentoring, dan Counseling (CMC) Kemenhub Corpu untuk akselerasi kompetensi dan karier ASN Kementerian Perhubungan.",
     images: [
       {
-        url: "/assets/kemenhub-corpu-logo.png",
+        url: withBasePath("/assets/kemenhub-corpu-logo.png"),
         width: 1200,
         height: 630,
         alt: "Logo Kemenhub Corporate University — CMC",
@@ -86,7 +87,7 @@ export const metadata: Metadata = {
       "Platform resmi Coaching, Mentoring, dan Counseling Kemenhub Corpu untuk akselerasi kompetensi dan karier ASN.",
     site: "@kemenhub151",
     creator: "@kemenhub151",
-    images: ["/assets/kemenhub-corpu-logo.png"],
+    images: [withBasePath("/assets/kemenhub-corpu-logo.png")],
   },
   robots: {
     index: true,
@@ -101,15 +102,15 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/assets/kemenhub-corpu-cropped.png", sizes: "32x32", type: "image/png" },
-      { url: "/assets/kemenhub-corpu-logo.png", sizes: "192x192", type: "image/png" },
+      { url: withBasePath("/assets/kemenhub-corpu-cropped.png"), sizes: "32x32", type: "image/png" },
+      { url: withBasePath("/assets/kemenhub-corpu-logo.png"), sizes: "192x192", type: "image/png" },
     ],
     apple: [
-      { url: "/assets/kemenhub-corpu-logo.png", sizes: "180x180", type: "image/png" },
+      { url: withBasePath("/assets/kemenhub-corpu-logo.png"), sizes: "180x180", type: "image/png" },
     ],
-    shortcut: ["/assets/kemenhub-corpu-cropped.png"],
+    shortcut: [withBasePath("/assets/kemenhub-corpu-cropped.png")],
   },
-  manifest: "/manifest.json",
+  manifest: withBasePath("/manifest.json"),
 };
 
 const jsonLd = {

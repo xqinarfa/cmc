@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -544,111 +543,47 @@ func (u *authUsecase) LoginSSO(ctx context.Context, req authdomain.SSOLoginReque
 	}, nil
 }
 
-func (u *authUsecase) LoginEduhub(ctx context.Context, token string, preDecodedUser ...authdomain.EduhubUserInfo) (*authdomain.AuthResponse, error) {
+// LoginEduhub menukar token SSO EduHub ke portal BPSDM, mendekripsi atribut
+// `code` (data pegawai dari Hubnet), lalu membuat / menyinkronkan user CMC.
+//
+// Identitas user HANYA diambil dari respons portal (token diverifikasi portal).
+// Parameter preDecodedUser (?user= di URL) sengaja diabaikan karena bisa dipalsukan.
+func (u *authUsecase) LoginEduhub(ctx context.Context, token string, _ ...authdomain.EduhubUserInfo) (*authdomain.AuthResponse, error) {
+	token = strings.TrimSpace(token)
 	if token == "" {
 		return nil, errors.New("token parameter is required")
 	}
 
-	var nip, email, name, photo string
-
-	// Strategi 1: Gunakan data user yang sudah di-decode dari query param ?user=
-	// (format aktual callback EduHub: /sso/auth/callback?token=JWT&user=JSON)
-	if len(preDecodedUser) > 0 && preDecodedUser[0].NIP != "" {
-		u := preDecodedUser[0]
-		nip = strings.TrimSpace(u.NIP)
-		email = strings.TrimSpace(u.Email)
-		name = strings.TrimSpace(u.Name)
-		photo = strings.TrimSpace(u.Image)
-		slog.Info("LoginEduhub: using pre-decoded user from ?user= param", "nip", nip, "email", email)
+	portal, err := u.exchangeEduhubToken(ctx, token)
+	if err != nil {
+		return nil, err
 	}
 
-	// Strategi 2: Decode payload JWT EduHub (tanpa verifikasi signature)
-	// JWT dari EduHub berisi: {exp, id, image, name, nip, role, sector}
+	details, err := decryptEduhubCode(portal.Code, u.ssoCfg.EduhubDetailsKey, token)
+	if err != nil {
+		slog.Error("LoginEduhub: gagal mendekripsi atribut code SSO", "error", err.Error())
+		return nil, fmt.Errorf("gagal membaca data pegawai dari SSO: %w", err)
+	}
+
+	nip := strings.TrimSpace(portal.User.Username)
 	if nip == "" {
-		jwtNIP, jwtName, jwtImage := decodeEduhubJWTPayload(token)
-		if jwtNIP != "" {
-			nip = jwtNIP
-			if name == "" {
-				name = jwtName
-			}
-			if photo == "" {
-				photo = jwtImage
-			}
-			slog.Info("LoginEduhub: decoded NIP from JWT payload", "nip", nip)
-		}
+		nip = firstNonEmpty(details.NIP, details.Username)
 	}
-
-	// Strategi 3: Panggil EduHub verify API (fallback jika JWT tidak bisa didecode)
 	if nip == "" {
-		verifyURL := u.ssoCfg.EduhubVerifyURL
-		if verifyURL == "" {
-			verifyURL = "https://bpsdm.kemenhub.go.id/api/portal/auth/sso"
-		}
-
-		reqBody, err := json.Marshal(map[string]string{"token": token})
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal EduHub verify request: %w", err)
-		}
-
-		verifyReq, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyURL, strings.NewReader(string(reqBody)))
-		if err != nil {
-			return nil, fmt.Errorf("failed to create EduHub verify request: %w", err)
-		}
-		verifyReq.Header.Set("Content-Type", "application/json")
-
-		verifyResp, err := u.httpClient.Do(verifyReq)
-		if err != nil {
-			return nil, fmt.Errorf("failed to contact EduHub SSO server: %w", err)
-		}
-		defer verifyResp.Body.Close()
-
-		respBody, err := io.ReadAll(verifyResp.Body)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read EduHub verify response: %w", err)
-		}
-
-		if verifyResp.StatusCode == http.StatusOK {
-			// Format respons EduHub (Panduan hal.5):
-			// {"success": true, "user": {"email": "...", "username": "NIP"}}
-			var eduhubResp struct {
-				Success bool   `json:"success"`
-				Message string `json:"message"`
-				User    struct {
-					Email    string `json:"email"`
-					Username string `json:"username"` // NIP
-					Name     string `json:"name"`
-					Image    string `json:"image"`
-				} `json:"user"`
-			}
-			if err := json.Unmarshal(respBody, &eduhubResp); err == nil && eduhubResp.Success {
-				nip = strings.TrimSpace(eduhubResp.User.Username)
-				if email == "" {
-					email = strings.TrimSpace(eduhubResp.User.Email)
-				}
-				if name == "" {
-					name = strings.TrimSpace(eduhubResp.User.Name)
-				}
-				if photo == "" {
-					photo = eduhubResp.User.Image
-				}
-				slog.Info("LoginEduhub: verified via EduHub API", "nip", nip)
-			}
-		}
+		return nil, errors.New("tidak dapat memperoleh NIP dari SSO EduHub")
 	}
-
-	if nip == "" {
-		return nil, errors.New("tidak dapat memperoleh NIP dari token EduHub")
-	}
+	email := firstNonEmpty(portal.User.Email, details.Email)
 	if email == "" {
 		email = fmt.Sprintf("%s@kemenhub.go.id", nip)
 	}
-	if name == "" {
-		name = fmt.Sprintf("ASN Kemenhub (%s)", nip)
+	fullName := firstNonEmpty(portal.User.Fullname, details.Name)
+	if fullName == "" {
+		fullName = fmt.Sprintf("ASN Kemenhub (%s)", nip)
 	}
 
 	// Cari atau auto-register user di database CMC
 	user, err := u.userRepo.FindByNIP(ctx, nip)
-	if err != nil && email != "" {
+	if err != nil || user == nil {
 		user, err = u.userRepo.FindByEmail(ctx, email)
 	}
 
@@ -659,13 +594,13 @@ func (u *authUsecase) LoginEduhub(ctx context.Context, token string, preDecodedU
 			ID:           uuid.New(),
 			NIP:          nip,
 			Email:        email,
-			FullName:     name,
+			FullName:     fullName,
 			PasswordHash: randomPwd,
 			Role:         userdomain.RolePegawai,
-			AvatarURL:    photo,
 			Provider:     "EDUHUB",
 			IsActive:     true,
 		}
+		applyEduhubDetails(user, details)
 		if errCreate := u.userRepo.Create(ctx, user); errCreate != nil {
 			return nil, fmt.Errorf("gagal mendaftarkan user EduHub: %w", errCreate)
 		}
@@ -684,30 +619,21 @@ func (u *authUsecase) LoginEduhub(ctx context.Context, token string, preDecodedU
 			_ = u.eventPublisher.PublishEvent(ctx, "user.eduhub_registered", evt)
 		}
 	} else {
-		// Update data yang sudah ada jika ada perubahan
-		updated := false
+		// Sinkron data setiap login: full_name selalu ditimpa dari portal,
+		// field lain ditimpa bila portal/Hubnet mengirim nilai.
 		if user.NIP == "" {
 			user.NIP = nip
-			updated = true
 		}
-		if name != "" && user.FullName != name {
-			user.FullName = name
-			updated = true
-		}
-		if photo != "" && user.AvatarURL != photo {
-			user.AvatarURL = photo
-			updated = true
+		user.FullName = fullName
+		if user.Email != email {
+			user.Email = email
 		}
 		if user.Provider == "" || user.Provider == "LOCAL" {
 			user.Provider = "EDUHUB"
-			updated = true
 		}
-		if email != "" && user.Email != email {
-			user.Email = email
-			updated = true
-		}
-		if updated {
-			_ = u.userRepo.Update(ctx, user)
+		applyEduhubDetails(user, details)
+		if errUpdate := u.userRepo.Update(ctx, user); errUpdate != nil {
+			slog.Warn("LoginEduhub: gagal menyinkronkan data user", "nip", nip, "error", errUpdate.Error())
 		}
 	}
 
@@ -727,31 +653,118 @@ func (u *authUsecase) LoginEduhub(ctx context.Context, token string, preDecodedU
 	}, nil
 }
 
-// decodeEduhubJWTPayload decodes the payload of an EduHub JWT without signature verification.
-// EduHub JWT payload format: {exp, id, image, name, nip, role, sector}
-func decodeEduhubJWTPayload(tokenStr string) (nip, name, image string) {
-	parts := strings.Split(tokenStr, ".")
-	if len(parts) != 3 {
-		return
+// eduhubPortalResponse adalah respons POST /api/portal/auth/sso.
+type eduhubPortalResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	User    struct {
+		Email    string `json:"email"`
+		Username string `json:"username"` // NIP
+		Fullname string `json:"fullname"`
+	} `json:"user"`
+	Code string `json:"code"` // data pegawai terenkripsi (enc:v3:...)
+}
+
+// exchangeEduhubToken menukar token SSO ke portal BPSDM (portal memverifikasi token).
+func (u *authUsecase) exchangeEduhubToken(ctx context.Context, token string) (*eduhubPortalResponse, error) {
+	verifyURL := u.ssoCfg.EduhubVerifyURL
+	if verifyURL == "" {
+		verifyURL = "https://bpsdm.kemenhub.go.id/api/portal/auth/sso"
 	}
 
-	// Decode base64url payload (no signature verification)
-	payload := parts[1]
-	decoded, err := base64.RawURLEncoding.DecodeString(payload)
+	reqBody, err := json.Marshal(map[string]string{"token": token})
 	if err != nil {
-		return
+		return nil, fmt.Errorf("failed to marshal EduHub verify request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyURL, strings.NewReader(string(reqBody)))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create EduHub verify request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := u.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to contact EduHub SSO server: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read EduHub verify response: %w", err)
 	}
 
-	var claims struct {
-		NIP   string `json:"nip"`
-		Name  string `json:"name"`
-		Image string `json:"image"`
+	var portal eduhubPortalResponse
+	if err := json.Unmarshal(body, &portal); err != nil {
+		return nil, fmt.Errorf("respons portal SSO tidak valid (HTTP %d)", resp.StatusCode)
 	}
-	if err := json.Unmarshal(decoded, &claims); err != nil {
+	if resp.StatusCode != http.StatusOK || !portal.Success {
+		msg := strings.TrimSpace(portal.Message)
+		if msg == "" {
+			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return nil, fmt.Errorf("token SSO EduHub ditolak portal: %s", msg)
+	}
+	if strings.TrimSpace(portal.Code) == "" {
+		return nil, errors.New("respons portal SSO tidak memuat atribut code")
+	}
+	return &portal, nil
+}
+
+// applyEduhubDetails mengisi kolom users dari data pegawai Hubnet. Hanya field
+// yang ada nilainya yang ditimpa, agar data lama tidak terhapus oleh null.
+func applyEduhubDetails(user *userdomain.User, d *EduhubDetails) {
+	if d == nil {
 		return
 	}
+	set := func(dst *string, val string) {
+		if v := strings.TrimSpace(val); v != "" {
+			*dst = v
+		}
+	}
 
-	return strings.TrimSpace(claims.NIP), strings.TrimSpace(claims.Name), strings.TrimSpace(claims.Image)
+	set(&user.Phone, d.Telepon)
+	set(&user.AvatarURL, d.Foto)
+	set(&user.JenisKelamin, d.JenisKelamin)
+	set(&user.TempatLahir, d.TempatLahir)
+	set(&user.TanggalLahir, d.TanggalLahir)
+	set(&user.Eselon, d.Eselon)
+	set(&user.PendidikanTerakhir, d.PendidikanTerakhir)
+	set(&user.StatusKepegawaian, strings.ToUpper(strings.TrimSpace(d.JenisPegawai)))
+
+	pangkat, golongan := strings.TrimSpace(d.Pangkat), strings.TrimSpace(d.Golongan)
+	switch {
+	case pangkat != "" && golongan != "":
+		user.PangkatGolongan = pangkat + " (" + golongan + ")"
+	case pangkat != "":
+		user.PangkatGolongan = pangkat
+	case golongan != "":
+		user.PangkatGolongan = golongan
+	}
+
+	if v := strings.TrimSpace(d.JabatanStruktural); v != "" {
+		user.Jabatan = v
+		user.JenisJabatan = "Struktural"
+	} else if v := strings.TrimSpace(d.JabatanFungsional); v != "" {
+		user.Jabatan = v
+		user.JenisJabatan = "Fungsional"
+	}
+
+	// Hierarki organisasi Hubnet -> kolom CMC (sama seperti sinkron SIK):
+	// unit (eselon I) -> satuan_kerja, kantor -> unit_kerja, subkantor -> sub_unit_kerja
+	set(&user.SatuanKerja, d.Unit)
+	set(&user.UnitKerja, d.Kantor)
+	set(&user.SubUnitKerja, firstNonEmpty(d.Subkantor, d.Kantor))
+	set(&user.SubUnitKerjaKode, firstNonEmpty(d.KodeSubkantor, d.KodeKantor))
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (u *authUsecase) LoginGoogle(ctx context.Context, code string, redirectURI ...string) (*authdomain.AuthResponse, error) {

@@ -25,6 +25,18 @@ function SSOEntryContent() {
     if (calledRef.current) return;
     calledRef.current = true;
 
+    // Backend sudah memvalidasi token EduHub dan redirect ke sini membawa
+    // token CMC di fragment: /sso#access_token=...&refresh_token=...
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const cmcAccessToken = hash.get("access_token");
+    if (cmcAccessToken) {
+      // Hapus token dari address bar & history
+      window.history.replaceState(null, "", window.location.pathname);
+      setStatus("Otentikasi berhasil! Memuat profil...");
+      completeBackendLogin(cmcAccessToken, hash.get("refresh_token"));
+      return;
+    }
+
     const token = searchParams.get("token");
     const code = searchParams.get("code");
     const errorParam = searchParams.get("error");
@@ -53,6 +65,46 @@ function SSOEntryContent() {
       "Parameter otentikasi tidak ditemukan. Pastikan Anda mengakses halaman ini melalui portal EduHub Kemenhub."
     );
   }, [searchParams, router]);
+
+  const completeBackendLogin = async (accessToken: string, refreshToken: string | null) => {
+    try {
+      const rawApiUrl =
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+      const apiUrl = rawApiUrl.replace(/\/$/, "");
+
+      document.cookie = `auth_token=${accessToken}; path=/; max-age=86400; SameSite=Lax`;
+      localStorage.setItem("auth_token", accessToken);
+      localStorage.setItem("token", accessToken);
+      localStorage.setItem("cmc_token", accessToken);
+      if (refreshToken) {
+        localStorage.setItem("refresh_token", refreshToken);
+        localStorage.setItem("cmc_refresh_token", refreshToken);
+      }
+
+      const response = await fetch(`${apiUrl}/auth/me`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(
+          (result && (result.message || result.error)) || "Gagal memuat profil pengguna"
+        );
+      }
+
+      const user = result && (result.data || result.user);
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+        localStorage.setItem("cmc_user", JSON.stringify(user));
+      }
+
+      setStatus("Otentikasi berhasil! Mengalihkan ke dashboard...");
+      setTimeout(() => {
+        router.push("/dashboard");
+      }, 600);
+    } catch (err: any) {
+      setError(err.message || "Terjadi kesalahan saat menyelesaikan login SSO");
+    }
+  };
 
   const authenticateWithEduhub = async (token: string) => {
     try {

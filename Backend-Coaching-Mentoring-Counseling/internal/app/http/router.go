@@ -269,6 +269,7 @@ func SetupRouter(cfg *RouterConfig) *gin.Engine {
 			{
 				sessionsGroup.POST("", middleware.RequireRoles(userdomain.RolePegawai, userdomain.RoleAdmin, userdomain.RoleSuperAdmin), cfg.SessionHandler.BookSession)
 				sessionsGroup.GET("", cfg.SessionHandler.ListSessions)
+				sessionsGroup.GET("/reporting", cfg.SessionHandler.GetSessionReporting)
 				sessionsGroup.GET("/:id", cfg.SessionHandler.GetSession)
 				sessionsGroup.PUT("/:id", cfg.SessionHandler.UpdateSession)
 				sessionsGroup.PATCH("/:id", cfg.SessionHandler.UpdateSession)

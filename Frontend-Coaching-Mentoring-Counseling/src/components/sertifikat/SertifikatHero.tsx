@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import Link from "next/link";
 import { motion } from "framer-motion";
 
@@ -44,7 +45,7 @@ export default function SertifikatHero({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/assets/kemenhub_hero.png"
+          src={withBasePath("/assets/kemenhub_hero.png")}
           alt="Kementerian Perhubungan"
           className="w-full h-full object-cover object-left"
           style={{

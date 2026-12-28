@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -2294,4 +2295,315 @@ func (r *SessionRepository) ListUserActivityLogs(
 		items = []sessiondomain.UserActivityLogItem{}
 	}
 	return items, nil
+}
+
+// GetSessionReporting aggregates active practitioners (Coach/Mentor/Counselor for reward evaluation),
+// active participants (Coachee/Mentee/Client), and unit-level statistics for the selected period.
+func (r *SessionRepository) GetSessionReporting(ctx context.Context, year int, yearMonth string, sessionType string) (*sessiondomain.SessionReportingResult, error) {
+	ctxTimeout, cancel := r.db.WithTimeout(ctx)
+	defer cancel()
+
+	if year <= 0 {
+		year = time.Now().Year()
+	}
+
+	var startTime, endTime time.Time
+	cleanMonth := strings.TrimSpace(yearMonth)
+	if len(cleanMonth) == 7 && cleanMonth[4] == '-' {
+		if parsed, err := time.Parse("2006-01", cleanMonth); err == nil {
+			startTime = parsed.UTC()
+			endTime = parsed.AddDate(0, 1, 0).UTC()
+			year = parsed.Year()
+		}
+	}
+	if startTime.IsZero() {
+		startTime = time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+		endTime = time.Date(year+1, 1, 1, 0, 0, 0, 0, time.UTC)
+		cleanMonth = ""
+	}
+
+	q := r.db.GormDB.WithContext(ctxTimeout).
+		Preload("Practitioner").
+		Preload("Client").
+		Preload("PesertaList").
+		Preload("PertemuanList").
+		Where("created_at >= ? AND created_at < ?", startTime, endTime)
+
+	cleanType := strings.ToLower(strings.TrimSpace(sessionType))
+	if cleanType == "coaching" || cleanType == "mentoring" || cleanType == "counseling" {
+		q = q.Where("LOWER(type) = ?", cleanType)
+	} else {
+		cleanType = ""
+	}
+
+	var sessions []sessiondomain.Session
+	if err := q.Order("created_at desc").Find(&sessions).Error; err != nil {
+		return nil, err
+	}
+
+	// Load valid certificates within the period to attribute exact JP & certificate counts
+	var certs []sessiondomain.SessionCertificate
+	certQ := r.db.GormDB.WithContext(ctxTimeout).
+		Where("status = ? AND issued_at >= ? AND issued_at < ?", "VALID", startTime, endTime)
+	if cleanType != "" {
+		certQ = certQ.Where("LOWER(session_type) = ?", cleanType)
+	}
+	_ = certQ.Find(&certs).Error
+
+	type pracAgg struct {
+		row       sessiondomain.PractitionerActivityRow
+		roleSet   map[string]bool
+		pesertaID map[string]bool
+	}
+	type partAgg struct {
+		row sessiondomain.ParticipantActivityRow
+	}
+	type unitAgg struct {
+		row       sessiondomain.UnitActivityRow
+		pesertaID map[string]bool
+	}
+
+	pracMap := make(map[string]*pracAgg)
+	partMap := make(map[string]*partAgg)
+	unitMap := make(map[string]*unitAgg)
+
+	summary := sessiondomain.SessionReportingSummary{
+		Year:        year,
+		Month:       cleanMonth,
+		SessionType: cleanType,
+	}
+
+	for _, s := range sessions {
+		if s.Status == sessiondomain.StatusCancelled || s.Status == sessiondomain.StatusDeclined {
+			continue
+		}
+		summary.TotalSessions++
+		switch s.Status {
+		case sessiondomain.StatusCompleted:
+			summary.CompletedSessions++
+		case sessiondomain.StatusPending, sessiondomain.StatusAwaitingParticipantResult:
+			summary.PendingSessions++
+		case sessiondomain.StatusConfirmed:
+			summary.OngoingSessions++
+		}
+
+		meetingCount := len(s.PertemuanList)
+		summary.TotalMeetings += meetingCount
+
+		// Aggregate Practitioner (Coach / Mentor / Counselor)
+		if s.Practitioner != nil {
+			pNIP := strings.TrimSpace(s.Practitioner.NIP)
+			if pNIP == "" {
+				pNIP = s.PractitionerID.String()
+			}
+			key := strings.ToLower(pNIP)
+			agg, ok := pracMap[key]
+			if !ok {
+				agg = &pracAgg{
+					row: sessiondomain.PractitionerActivityRow{
+						NIP:       strings.TrimSpace(s.Practitioner.NIP),
+						Nama:      strings.TrimSpace(s.Practitioner.FullName),
+						Jabatan:   strings.TrimSpace(s.Practitioner.Jabatan),
+						UnitKerja: strings.TrimSpace(s.Practitioner.UnitKerja),
+					},
+					roleSet:   make(map[string]bool),
+					pesertaID: make(map[string]bool),
+				}
+				pracMap[key] = agg
+			}
+			agg.row.TotalSessions++
+			if s.Status == sessiondomain.StatusCompleted {
+				agg.row.CompletedSessions++
+			} else if s.Status == sessiondomain.StatusConfirmed {
+				agg.row.OngoingSessions++
+			}
+			agg.row.TotalMeetings += meetingCount
+			switch s.Type {
+			case sessiondomain.TypeMentoring:
+				agg.roleSet["Mentor"] = true
+			case sessiondomain.TypeCounseling:
+				agg.roleSet["Counselor"] = true
+			default:
+				agg.roleSet["Coach"] = true
+			}
+			for _, ps := range s.PesertaList {
+				pn := strings.ToLower(strings.TrimSpace(ps.NIP))
+				if pn != "" {
+					agg.pesertaID[pn] = true
+				}
+			}
+			if len(s.PesertaList) == 0 && s.Client != nil && strings.TrimSpace(s.Client.NIP) != "" {
+				agg.pesertaID[strings.ToLower(strings.TrimSpace(s.Client.NIP))] = true
+			}
+		}
+
+		// Aggregate Participants & Unit Kerja
+		seenSessionUnits := make(map[string]bool)
+		addParticipant := func(nip, nama, jabatan, unit string) {
+			cleanNIP := strings.TrimSpace(nip)
+			if cleanNIP == "" {
+				return
+			}
+			key := strings.ToLower(cleanNIP)
+			agg, ok := partMap[key]
+			if !ok {
+				agg = &partAgg{
+					row: sessiondomain.ParticipantActivityRow{
+						NIP:       cleanNIP,
+						Nama:      strings.TrimSpace(nama),
+						Jabatan:   strings.TrimSpace(jabatan),
+						UnitKerja: strings.TrimSpace(unit),
+					},
+				}
+				partMap[key] = agg
+			}
+			agg.row.TotalSessions++
+			if s.Status == sessiondomain.StatusCompleted {
+				agg.row.CompletedSessions++
+			} else if s.Status == sessiondomain.StatusConfirmed {
+				agg.row.OngoingSessions++
+			}
+			agg.row.TotalMeetings += meetingCount
+
+			uName := strings.TrimSpace(unit)
+			if uName == "" {
+				uName = "Unit Lainnya"
+			}
+			uKey := strings.ToLower(uName)
+			uAgg, uOk := unitMap[uKey]
+			if !uOk {
+				uAgg = &unitAgg{
+					row:       sessiondomain.UnitActivityRow{UnitKerja: uName},
+					pesertaID: make(map[string]bool),
+				}
+				unitMap[uKey] = uAgg
+			}
+			uAgg.pesertaID[key] = true
+			if !seenSessionUnits[uKey] {
+				seenSessionUnits[uKey] = true
+				uAgg.row.TotalSessions++
+				if s.Status == sessiondomain.StatusCompleted {
+					uAgg.row.CompletedSessions++
+				}
+			}
+		}
+
+		if len(s.PesertaList) > 0 {
+			for _, ps := range s.PesertaList {
+				addParticipant(ps.NIP, ps.Nama, ps.Jabatan, ps.UnitKerja)
+			}
+		} else if s.Client != nil {
+			addParticipant(s.Client.NIP, s.Client.FullName, s.Client.Jabatan, s.Client.UnitKerja)
+		}
+	}
+
+	// Attribute certificates & JP
+	for _, cert := range certs {
+		summary.TotalCertificates++
+		summary.TotalJPEarned += cert.JPEarned
+		cKey := strings.ToLower(strings.TrimSpace(cert.PesertaNIP))
+		if cKey == "" {
+			continue
+		}
+		isPracCert := cert.RecipientRole != "" && !strings.EqualFold(cert.RecipientRole, "peserta")
+		if isPracCert {
+			if agg, ok := pracMap[cKey]; ok {
+				agg.row.TotalJP += cert.JPEarned
+				agg.row.TotalCertificates++
+			}
+		} else {
+			if agg, ok := partMap[cKey]; ok {
+				agg.row.TotalJP += cert.JPEarned
+				agg.row.TotalCertificates++
+			}
+			uName := strings.TrimSpace(cert.PesertaUnitKerja)
+			if uName == "" {
+				uName = "Unit Lainnya"
+			}
+			if uAgg, ok := unitMap[strings.ToLower(uName)]; ok {
+				uAgg.row.TotalJP += cert.JPEarned
+			}
+		}
+	}
+
+	pracRows := make([]sessiondomain.PractitionerActivityRow, 0, len(pracMap))
+	for _, agg := range pracMap {
+		roles := make([]string, 0, len(agg.roleSet))
+		for rName := range agg.roleSet {
+			roles = append(roles, rName)
+		}
+		sort.Strings(roles)
+		agg.row.Roles = strings.Join(roles, ", ")
+		agg.row.UniqueParticipants = len(agg.pesertaID)
+		pracRows = append(pracRows, agg.row)
+	}
+	sort.Slice(pracRows, func(i, j int) bool {
+		if pracRows[i].CompletedSessions != pracRows[j].CompletedSessions {
+			return pracRows[i].CompletedSessions > pracRows[j].CompletedSessions
+		}
+		if pracRows[i].TotalSessions != pracRows[j].TotalSessions {
+			return pracRows[i].TotalSessions > pracRows[j].TotalSessions
+		}
+		if pracRows[i].TotalMeetings != pracRows[j].TotalMeetings {
+			return pracRows[i].TotalMeetings > pracRows[j].TotalMeetings
+		}
+		return pracRows[i].TotalJP > pracRows[j].TotalJP
+	})
+	for i := range pracRows {
+		pracRows[i].Rank = i + 1
+		switch {
+		case i == 0 && pracRows[i].CompletedSessions > 0:
+			pracRows[i].RewardTier = "Top 1 · Prioritas Reward"
+		case i == 1 && pracRows[i].CompletedSessions > 0:
+			pracRows[i].RewardTier = "Top 2 · Prioritas Reward"
+		case i == 2 && pracRows[i].CompletedSessions > 0:
+			pracRows[i].RewardTier = "Top 3 · Prioritas Reward"
+		case pracRows[i].CompletedSessions >= 2:
+			pracRows[i].RewardTier = "Sangat Aktif"
+		default:
+			pracRows[i].RewardTier = "Aktif"
+		}
+	}
+
+	partRows := make([]sessiondomain.ParticipantActivityRow, 0, len(partMap))
+	for _, agg := range partMap {
+		partRows = append(partRows, agg.row)
+	}
+	sort.Slice(partRows, func(i, j int) bool {
+		if partRows[i].CompletedSessions != partRows[j].CompletedSessions {
+			return partRows[i].CompletedSessions > partRows[j].CompletedSessions
+		}
+		if partRows[i].TotalSessions != partRows[j].TotalSessions {
+			return partRows[i].TotalSessions > partRows[j].TotalSessions
+		}
+		if partRows[i].TotalMeetings != partRows[j].TotalMeetings {
+			return partRows[i].TotalMeetings > partRows[j].TotalMeetings
+		}
+		return partRows[i].TotalJP > partRows[j].TotalJP
+	})
+	for i := range partRows {
+		partRows[i].Rank = i + 1
+	}
+
+	unitRows := make([]sessiondomain.UnitActivityRow, 0, len(unitMap))
+	for _, agg := range unitMap {
+		agg.row.ActiveParticipants = len(agg.pesertaID)
+		unitRows = append(unitRows, agg.row)
+	}
+	sort.Slice(unitRows, func(i, j int) bool {
+		if unitRows[i].TotalSessions != unitRows[j].TotalSessions {
+			return unitRows[i].TotalSessions > unitRows[j].TotalSessions
+		}
+		return unitRows[i].ActiveParticipants > unitRows[j].ActiveParticipants
+	})
+
+	summary.TotalActivePractitioners = len(pracRows)
+	summary.TotalActiveParticipants = len(partRows)
+
+	return &sessiondomain.SessionReportingResult{
+		Summary:                 summary,
+		PractitionerLeaderboard: pracRows,
+		ParticipantLeaderboard:  partRows,
+		UnitSummary:             unitRows,
+	}, nil
 }

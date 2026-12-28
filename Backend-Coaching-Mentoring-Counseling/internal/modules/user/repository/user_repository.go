@@ -64,7 +64,7 @@ func (r *UserRepository) Create(ctx context.Context, user *userdomain.User) erro
 	ctxTimeout, cancel := r.db.WithTimeout(ctx)
 	defer cancel()
 
-	result := r.db.GormDB.WithContext(ctxTimeout).Create(user)
+	result := omitEmptySIKData(r.db.GormDB.WithContext(ctxTimeout), user).Create(user)
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
 			return sharederrors.ErrUserAlreadyExists
@@ -124,11 +124,22 @@ func (r *UserRepository) Update(ctx context.Context, user *userdomain.User) erro
 	ctxTimeout, cancel := r.db.WithTimeout(ctx)
 	defer cancel()
 
-	result := r.db.GormDB.WithContext(ctxTimeout).Save(user)
+	result := omitEmptySIKData(r.db.GormDB.WithContext(ctxTimeout), user).Save(user)
 	if result.Error != nil {
 		return fmt.Errorf("failed to update user: %w", result.Error)
 	}
 	return nil
+}
+
+// omitEmptySIKData melewati kolom sik_data (JSONB) bila kosong. String kosong
+// bukan JSON valid, sehingga Postgres menolaknya dengan "invalid input syntax
+// for type json" (mis. user baru dari SSO EduHub/HubNet/Google yang belum
+// punya data SIK). Dengan di-omit, kolom tetap NULL / nilai lama dipertahankan.
+func omitEmptySIKData(db *gorm.DB, user *userdomain.User) *gorm.DB {
+	if strings.TrimSpace(user.SIKData) == "" {
+		return db.Omit("SIKData")
+	}
+	return db
 }
 
 func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {

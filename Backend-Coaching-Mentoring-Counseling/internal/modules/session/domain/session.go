@@ -647,6 +647,9 @@ type SessionRepository interface {
 	MarkNotificationRead(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID, nip string) (*UserNotification, error)
 	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID, nip string) (int64, error)
 	ListUserActivityLogs(ctx context.Context, isAdmin bool, userID uuid.UUID, nip string, scope string, category string, limit int) ([]UserActivityLogItem, error)
+
+	// Reporting Keaktifan Coaching & Reward Praktisi (Coach/Mentor/Counselor)
+	GetSessionReporting(ctx context.Context, year int, yearMonth string, sessionType string) (*SessionReportingResult, error)
 }
 
 type SessionUsecase interface {
@@ -702,4 +705,73 @@ type SessionUsecase interface {
 	ResolveNotificationIdentity(ctx context.Context, currentUserID uuid.UUID) (nip string, unreadCount int64, err error)
 
 	ResendNotification(ctx context.Context, sessionID uuid.UUID, currentUserID uuid.UUID) error
+
+	// Reporting Keaktifan Coaching & Reward Praktisi
+	GetSessionReporting(ctx context.Context, year int, yearMonth string, sessionType string) (*SessionReportingResult, error)
+}
+
+// SessionReportingSummary holds high-level KPI metrics for the CMC reporting dashboard.
+type SessionReportingSummary struct {
+	Year                     int    `json:"year"`
+	Month                    string `json:"month,omitempty"`
+	SessionType              string `json:"session_type,omitempty"`
+	TotalSessions            int    `json:"total_sessions"`
+	OngoingSessions          int    `json:"ongoing_sessions"`
+	PendingSessions          int    `json:"pending_sessions"`
+	CompletedSessions        int    `json:"completed_sessions"`
+	TotalMeetings            int    `json:"total_meetings"`
+	TotalActivePractitioners int    `json:"total_active_practitioners"`
+	TotalActiveParticipants  int    `json:"total_active_participants"`
+	TotalCertificates        int    `json:"total_certificates"`
+	TotalJPEarned            int    `json:"total_jp_earned"`
+}
+
+// PractitionerActivityRow represents a Coach/Mentor/Counselor row for reward evaluation.
+type PractitionerActivityRow struct {
+	Rank               int    `json:"rank"`
+	NIP                string `json:"nip"`
+	Nama               string `json:"nama"`
+	Jabatan            string `json:"jabatan,omitempty"`
+	UnitKerja          string `json:"unit_kerja,omitempty"`
+	Roles              string `json:"roles"`
+	TotalSessions      int    `json:"total_sessions"`
+	CompletedSessions  int    `json:"completed_sessions"`
+	OngoingSessions    int    `json:"ongoing_sessions"`
+	TotalMeetings      int    `json:"total_meetings"`
+	UniqueParticipants int    `json:"unique_participants"`
+	TotalJP            int    `json:"total_jp"`
+	TotalCertificates  int    `json:"total_certificates"`
+	RewardTier         string `json:"reward_tier"`
+}
+
+// ParticipantActivityRow represents an active Coachee/Mentee/Client row.
+type ParticipantActivityRow struct {
+	Rank              int    `json:"rank"`
+	NIP               string `json:"nip"`
+	Nama              string `json:"nama"`
+	Jabatan           string `json:"jabatan,omitempty"`
+	UnitKerja         string `json:"unit_kerja,omitempty"`
+	TotalSessions     int    `json:"total_sessions"`
+	CompletedSessions int    `json:"completed_sessions"`
+	OngoingSessions   int    `json:"ongoing_sessions"`
+	TotalMeetings     int    `json:"total_meetings"`
+	TotalJP           int    `json:"total_jp"`
+	TotalCertificates int    `json:"total_certificates"`
+}
+
+// UnitActivityRow aggregates CMC activity per Unit Kerja.
+type UnitActivityRow struct {
+	UnitKerja          string `json:"unit_kerja"`
+	TotalSessions      int    `json:"total_sessions"`
+	CompletedSessions  int    `json:"completed_sessions"`
+	ActiveParticipants int    `json:"active_participants"`
+	TotalJP            int    `json:"total_jp"`
+}
+
+// SessionReportingResult is the full payload for GET /api/v1/sessions/reporting.
+type SessionReportingResult struct {
+	Summary                 SessionReportingSummary   `json:"summary"`
+	PractitionerLeaderboard []PractitionerActivityRow `json:"practitioner_leaderboard"`
+	ParticipantLeaderboard  []ParticipantActivityRow  `json:"participant_leaderboard"`
+	UnitSummary             []UnitActivityRow         `json:"unit_summary"`
 }

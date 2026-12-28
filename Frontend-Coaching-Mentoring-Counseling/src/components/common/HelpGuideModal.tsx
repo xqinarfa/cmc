@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -342,8 +343,8 @@ const VIDEO_TUTORIALS: VideoTutorialItem[] = [
     audience: "Semua Pengguna",
     summary:
       "Gambaran umum platform Coaching, Mentoring & Counseling Kemenhub dari pengajuan sesi, verifikasi Coach, pencatatan pertemuan, pengisian hasil peserta, hingga sertifikat digital.",
-    videoUrl: "/assets/asn_coaching_video.mp4",
-    posterUrl: "/assets/asn_coaching_background.jpg",
+    videoUrl: withBasePath("/assets/asn_coaching_video.mp4"),
+    posterUrl: withBasePath("/assets/asn_coaching_background.jpg"),
     highlights: [
       "Navigasi Dashboard & capaian JP tahunan",
       "Memahami 3 status menunggu (Pendamping, Hasil Peserta, Verifikator)",
@@ -357,8 +358,8 @@ const VIDEO_TUTORIALS: VideoTutorialItem[] = [
     audience: "Peserta & Struktural",
     summary:
       "Langkah cepat mengisi form Catat Sesi Baru: memastikan Data Pegawai & Pendamping di bagian awal, memilih Pejabat Struktural sebagai Verifikator, dan menyalin token pairing.",
-    videoUrl: "/assets/asn_coaching_video.mp4",
-    posterUrl: "/assets/asn_coaching_background.jpg",
+    videoUrl: withBasePath("/assets/asn_coaching_video.mp4"),
+    posterUrl: withBasePath("/assets/asn_coaching_background.jpg"),
     highlights: [
       "Posisi Data Pegawai, Pendamping & Verifikator di bagian awal",
       "Pemilihan tipe sesi 1-on-1 vs 1-on-Group sesuai peran",
@@ -372,8 +373,8 @@ const VIDEO_TUTORIALS: VideoTutorialItem[] = [
     audience: "Coach / Mentor / Consultant",
     summary:
       "Panduan bagi Coach/Mentor/Consultant untuk menyetujui atau menolak sesi dengan catatan wajib, menambahkan jadwal pertemuan bersama peserta, dan mengisi form catatan pertemuan.",
-    videoUrl: "/assets/asn_coaching_video.mp4",
-    posterUrl: "/assets/asn_coaching_background.jpg",
+    videoUrl: withBasePath("/assets/asn_coaching_video.mp4"),
+    posterUrl: withBasePath("/assets/asn_coaching_background.jpg"),
     highlights: [
       "Konfirmasi Terima / Tolak dengan catatan langsung dari Dashboard atau Detail Sesi",
       "Tambah Pertemuan oleh Peserta & Coach (maks. 2 pertemuan/bulan = 4 JP)",
@@ -387,8 +388,8 @@ const VIDEO_TUTORIALS: VideoTutorialItem[] = [
     audience: "Peserta & Verifikator",
     summary:
       "Cara Peserta mengisi Hasil Coaching setelah sesi selesai dan bagaimana Verifikator meninjau hasil tersebut sebelum menerbitkan sertifikat ber-QR Code & Barcode.",
-    videoUrl: "/assets/asn_coaching_video.mp4",
-    posterUrl: "/assets/asn_coaching_background.jpg",
+    videoUrl: withBasePath("/assets/asn_coaching_video.mp4"),
+    posterUrl: withBasePath("/assets/asn_coaching_background.jpg"),
     highlights: [
       "Mengisi Ringkasan Hasil, Rencana Tindak Lanjut & Dampak Kinerja",
       "Tinjauan Verifikator dan persetujuan penerbitan sertifikat",
@@ -402,8 +403,8 @@ const VIDEO_TUTORIALS: VideoTutorialItem[] = [
     audience: "Admin & Super Admin",
     summary:
       "Tutorial singkat mengunduh template .xlsx resmi di Master Pegawai, mengisi daftar NIP Coach/Mentor/Consultant, dan memantau laporan hasil impor per baris.",
-    videoUrl: "/assets/asn_coaching_video.mp4",
-    posterUrl: "/assets/asn_coaching_background.jpg",
+    videoUrl: withBasePath("/assets/asn_coaching_video.mp4"),
+    posterUrl: withBasePath("/assets/asn_coaching_background.jpg"),
     highlights: [
       "Unduh Template_Impor_Coach_CMC.xlsx di Master Pegawai",
       "Format kolom NIP, Coach, Mentor, Consultant, dan Tersedia",

@@ -3935,3 +3935,15 @@ func (u *sessionUsecase) ListUserActivityLogs(
 	nip := u.resolveUserNIP(ctx, currentUserID)
 	return u.sessionRepo.ListUserActivityLogs(ctx, role.IsAdmin(), currentUserID, nip, scope, category, limit)
 }
+
+func (u *sessionUsecase) GetSessionReporting(
+	ctx context.Context,
+	year int,
+	yearMonth string,
+	sessionType string,
+) (*sessiondomain.SessionReportingResult, error) {
+	if year <= 0 {
+		year = time.Now().Year()
+	}
+	return u.sessionRepo.GetSessionReporting(ctx, year, strings.TrimSpace(yearMonth), strings.ToLower(strings.TrimSpace(sessionType)))
+}

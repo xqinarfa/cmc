@@ -17,7 +17,14 @@ import type {
   JenisKegiatanType,
 } from "@/components/sesi/baru/Step1DataSesi";
 import type { SelectedPractitionerRoles } from "@/components/sesi/baru/CoachSelectionModal";
-import { bookSession, fetchCurrentUser } from "@/lib/api";
+import { AlertTriangle } from "lucide-react";
+import {
+  bookSession,
+  fetchCurrentUser,
+  fetchMyJpSummary,
+  fetchEmployeeJpSummaryByNip,
+  ApiEmployeeJPSummary,
+} from "@/lib/api";
 import { canAssignOtherParticipants } from "@/lib/authGuard";
 import { SesiToast } from "@/components/sesi";
 
@@ -76,6 +83,10 @@ export default function CatatSesiBaruPage() {
   );
   const [atasanNip, setAtasanNip] = useState<string>("197211051998031001");
   const [loggedInUser, setLoggedInUser] = useState<LoggedInUserData | undefined>(undefined);
+  const [participantJpSummary, setParticipantJpSummary] =
+    useState<ApiEmployeeJPSummary | null>(null);
+  const [practitionerJpSummary, setPractitionerJpSummary] =
+    useState<ApiEmployeeJPSummary | null>(null);
   const [draftStorageKey, setDraftStorageKey] = useState<string>(DRAFT_STORAGE_PREFIX);
   const [isDraftHydrated, setIsDraftHydrated] = useState<boolean>(false);
 
@@ -648,6 +659,45 @@ export default function CatatSesiBaruPage() {
     setTimeout(() => setCopiedToken(false), 2000);
   };
 
+  // Cek kuota 4 JP/bulan peserta (atau user login) untuk notifikasi peringatan batas maksimal JP (Catatan Meeting Baris 6)
+  useEffect(() => {
+    let active = true;
+    const targetNip = assignedPegawai?.nip?.trim();
+    const fetcher = targetNip
+      ? fetchEmployeeJpSummaryByNip(targetNip)
+      : fetchMyJpSummary();
+    fetcher
+      .then((res) => {
+        if (active) setParticipantJpSummary(res);
+      })
+      .catch(() => {
+        if (active) setParticipantJpSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [assignedPegawai?.nip, loggedInUser?.nip]);
+
+  // Cek kuota 4 JP/bulan Coach/Mentor/Counselor yang dipilih
+  useEffect(() => {
+    let active = true;
+    const coachNip = selectedCoachNip.trim();
+    if (!coachNip) {
+      setPractitionerJpSummary(null);
+      return;
+    }
+    fetchEmployeeJpSummaryByNip(coachNip)
+      .then((res) => {
+        if (active) setPractitionerJpSummary(res);
+      })
+      .catch(() => {
+        if (active) setPractitionerJpSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCoachNip]);
+
   return (
     <div className="min-h-dvh w-full bg-[#f7f9fb] text-[#0f172a] font-sans antialiased selection:bg-[#0a2540] selection:text-white flex flex-col justify-between">
       {/* 1. Top Navigation Bar */}
@@ -663,6 +713,53 @@ export default function CatatSesiBaruPage() {
           currentStep={currentStep}
           onStepClick={handleStepClick}
         />
+
+        {/* Notifikasi Peringatan Batas Maksimal 4 JP/Bulan (Catatan Meeting Baris 6) */}
+        {(participantJpSummary?.is_monthly_quota_reached ||
+          practitionerJpSummary?.is_monthly_quota_reached) && (
+          <div
+            role="alert"
+            className="bg-amber-50 border border-amber-300 rounded-[12px] px-4 py-3.5 shadow-2xs flex items-start gap-3 text-amber-950"
+          >
+            <div className="size-8 rounded-full bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="size-4" />
+            </div>
+            <div className="flex flex-col gap-1 text-xs leading-relaxed">
+              <span className="font-bold text-[13px] text-amber-950">
+                Peringatan: Batas Maksimal 4 JP Bulan Ini Sudah Terpenuhi
+              </span>
+              {participantJpSummary?.is_monthly_quota_reached && (
+                <p>
+                  {assignedPegawai?.full_name || assignedPegawai?.nama_lengkap_gelar
+                    ? `Peserta ${assignedPegawai.nama_lengkap_gelar || assignedPegawai.full_name}`
+                    : "Anda"}{" "}
+                  telah mencapai batas maksimal{" "}
+                  <strong>
+                    {participantJpSummary.monthly_jp} /{" "}
+                    {participantJpSummary.max_monthly_jp || 4} JP
+                  </strong>{" "}
+                  pada bulan ini. Anda tetap dapat membuat dan melaksanakan sesi
+                  (tercatat di riwayat), namun sesi ini{" "}
+                  <strong>tidak akan menambah JP (0 JP)</strong> dan{" "}
+                  <strong>tidak mendapatkan sertifikat</strong>.
+                </p>
+              )}
+              {practitionerJpSummary?.is_monthly_quota_reached && (
+                <p>
+                  Pendamping yang dipilih (<strong>{selectedCoach}</strong>) telah
+                  mencapai batas maksimal{" "}
+                  <strong>
+                    {practitionerJpSummary.monthly_jp} /{" "}
+                    {practitionerJpSummary.max_monthly_jp || 4} JP
+                  </strong>{" "}
+                  bulan ini. Sesi tetap tercatat di riwayat pendamping, namun
+                  pendamping tidak mendapatkan tambahan JP maupun sertifikat
+                  untuk bulan ini.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Form Steps */}
         <div className="flex flex-col gap-4 pt-1">

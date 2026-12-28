@@ -978,6 +978,19 @@ func (mr *MockSessionRepositoryMockRecorder) GetEmployeeJPSummaryByNIP(ctx, nip,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEmployeeJPSummaryByNIP", reflect.TypeOf((*MockSessionRepository)(nil).GetEmployeeJPSummaryByNIP), ctx, nip, year, yearMonth)
 }
 
+func (m *MockSessionRepository) GetSessionReporting(ctx context.Context, year int, yearMonth string, sessionType string) (*sessiondomain.SessionReportingResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetSessionReporting", ctx, year, yearMonth, sessionType)
+	ret0, _ := ret[0].(*sessiondomain.SessionReportingResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionRepositoryMockRecorder) GetSessionReporting(ctx, year, yearMonth, sessionType interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSessionReporting", reflect.TypeOf((*MockSessionRepository)(nil).GetSessionReporting), ctx, year, yearMonth, sessionType)
+}
+
 func (m *MockSessionRepository) FindCertificateByCodeAndTrackScan(ctx context.Context, code string) (*sessiondomain.SessionCertificate, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FindCertificateByCodeAndTrackScan", ctx, code)
@@ -1744,6 +1757,19 @@ func (m *MockSessionUsecase) GetEmployeeJPSummaryByNIP(ctx context.Context, nip 
 func (mr *MockSessionUsecaseMockRecorder) GetEmployeeJPSummaryByNIP(ctx, nip, year, yearMonth interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEmployeeJPSummaryByNIP", reflect.TypeOf((*MockSessionUsecase)(nil).GetEmployeeJPSummaryByNIP), ctx, nip, year, yearMonth)
+}
+
+func (m *MockSessionUsecase) GetSessionReporting(ctx context.Context, year int, yearMonth string, sessionType string) (*sessiondomain.SessionReportingResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetSessionReporting", ctx, year, yearMonth, sessionType)
+	ret0, _ := ret[0].(*sessiondomain.SessionReportingResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+func (mr *MockSessionUsecaseMockRecorder) GetSessionReporting(ctx, year, yearMonth, sessionType interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSessionReporting", reflect.TypeOf((*MockSessionUsecase)(nil).GetSessionReporting), ctx, year, yearMonth, sessionType)
 }
 
 func (m *MockSessionUsecase) SetNotificationCallback(cb func(notif *sessiondomain.UserNotification)) {

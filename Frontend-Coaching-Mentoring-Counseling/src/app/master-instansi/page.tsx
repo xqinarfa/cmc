@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -711,7 +712,7 @@ function MasterInstansiContent() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/kemenhub_hero.png"
+            src={withBasePath("/assets/kemenhub_hero.png")}
             alt="Kementerian Perhubungan"
             className="w-full h-full object-cover object-left"
             style={{
@@ -839,7 +840,7 @@ function MasterInstansiContent() {
             aria-hidden="true"
             className="absolute inset-0 opacity-[0.06] invert rounded-[14px] overflow-hidden pointer-events-none"
             style={{
-              backgroundImage: 'url("/hero-background.svg")',
+              backgroundImage: `url("${withBasePath("/hero-background.svg")}")`,
               backgroundSize: "cover",
               backgroundPosition: "center",
               backgroundRepeat: "no-repeat",

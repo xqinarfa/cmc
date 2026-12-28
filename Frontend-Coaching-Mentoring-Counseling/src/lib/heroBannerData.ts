@@ -1,4 +1,5 @@
 import { ASSETS } from "@/lib/assets";
+import { withBasePath } from "@/lib/basePath";
 import { resolveBackendFileUrl } from "@/lib/api/sik";
 import { convertImageToWebp, fileToDataUrl } from "@/lib/imageToWebp";
 
@@ -89,11 +90,12 @@ export function resolveBannerImageUrl(url?: string): string {
   if (!url) return ASSETS.heroBanner;
   const trimmed = url.trim();
   if (!trimmed) return ASSETS.heroBanner;
-  if (
-    /^(https?:\/\/|data:|blob:)/i.test(trimmed) ||
-    trimmed.startsWith("/assets/")
-  ) {
+  if (/^(https?:\/\/|data:|blob:)/i.test(trimmed)) {
     return trimmed;
+  }
+  // Public asset frontend: tambahkan basePath (mis. /cmc) bila belum ada
+  if (trimmed.startsWith("/assets/") || trimmed.startsWith(withBasePath("/assets/"))) {
+    return withBasePath(trimmed);
   }
   if (trimmed.startsWith("/uploads/")) {
     return resolveBackendFileUrl(trimmed);

@@ -1883,3 +1883,23 @@ func (h *SessionHandler) WebSocketNotifications(c *gin.Context) {
 
 	wsServer.ServeHTTP(c.Writer, c.Request)
 }
+
+// GetSessionReporting returns aggregated activity metrics for active participants and practitioners (Coach/Mentor/Counselor reward evaluation).
+func (h *SessionHandler) GetSessionReporting(c *gin.Context) {
+	year := time.Now().Year()
+	if yStr := strings.TrimSpace(c.Query("year")); yStr != "" {
+		if parsed, err := strconv.Atoi(yStr); err == nil && parsed >= 2020 && parsed <= 2100 {
+			year = parsed
+		}
+	}
+	month := strings.TrimSpace(c.Query("month"))
+	sessionType := strings.TrimSpace(c.Query("type"))
+
+	report, err := h.sessionUsecase.GetSessionReporting(c.Request.Context(), year, month, sessionType)
+	if err != nil {
+		response.HandleDomainError(c, err)
+		return
+	}
+
+	response.JSON(c, http.StatusOK, "Laporan keaktifan CMC & reward praktisi berhasil dimuat", report)
+}

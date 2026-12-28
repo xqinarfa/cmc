@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 
@@ -47,7 +48,7 @@ export function DashboardHero() {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/assets/kemenhub_hero.png"
+          src={withBasePath("/assets/kemenhub_hero.png")}
           alt="Kementerian Perhubungan"
           className="w-full h-full object-cover object-left"
           style={{

@@ -12,17 +12,17 @@ import (
 
 // Config holds all validated configuration for the application.
 type Config struct {
-	App      AppConfig
-	HTTP     HTTPConfig
-	GRPC     GRPCConfig
-	Database DatabaseConfig
-	Redis    RedisConfig
-	NATS     NATSConfig
-	MinIO    MinIOConfig
-	JWT      JWTConfig
+	App       AppConfig
+	HTTP      HTTPConfig
+	GRPC      GRPCConfig
+	Database  DatabaseConfig
+	Redis     RedisConfig
+	NATS      NATSConfig
+	MinIO     MinIOConfig
+	JWT       JWTConfig
 	RateLimit RateLimitConfig
-	SSO      SSOConfig
-	SIK      SIKConfig
+	SSO       SSOConfig
+	SIK       SIKConfig
 }
 
 type AppConfig struct {
@@ -111,10 +111,10 @@ type JWTConfig struct {
 }
 
 type RateLimitConfig struct {
-	Enabled  bool    `env:"RATE_LIMIT_ENABLED" envDefault:"true"`
-	Requests float64 `env:"RATE_LIMIT_REQUESTS" envDefault:"100"` // 100 requests
-	Window   time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"` // per minute
-	Burst    int     `env:"RATE_LIMIT_BURST" envDefault:"20"`
+	Enabled  bool          `env:"RATE_LIMIT_ENABLED" envDefault:"true"`
+	Requests float64       `env:"RATE_LIMIT_REQUESTS" envDefault:"100"` // 100 requests
+	Window   time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`    // per minute
+	Burst    int           `env:"RATE_LIMIT_BURST" envDefault:"20"`
 }
 
 type SSOConfig struct {
@@ -127,6 +127,9 @@ type SSOConfig struct {
 	KemenhubAuthURL   string `env:"SSO_KEMENHUB_AUTH_URL" envDefault:"https://hubnet.kemenhub.go.id/sso/oauth/authorize"`
 	SSOIdentifier     string `env:"SSO_IDENTIFIER" envDefault:"DEVKMS"`
 	EduhubVerifyURL   string `env:"SSO_EDUHUB_VERIFY_URL" envDefault:"https://bpsdm.kemenhub.go.id/api/portal/auth/sso"`
+	// Kunci AES-256-GCM (base64 standar, 32 byte) untuk mendekripsi atribut `code`
+	// dari portal SSO. Rahasia: isi lewat Secrets Devtron, jangan di-commit.
+	EduhubDetailsKey  string `env:"SSO_DETAILS_KEY"`
 	FrontendURL       string `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
 }
 

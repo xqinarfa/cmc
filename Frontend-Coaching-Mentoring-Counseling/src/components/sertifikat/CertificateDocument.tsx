@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import Link from "next/link";
 import { CertificateItem } from "@/lib/certificateData";
 import { ASSETS } from "@/lib/assets";
@@ -96,7 +97,7 @@ export default function CertificateDocument({ cert }: CertificateDocumentProps) 
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/febee0dc3de182eb1dae3bdcc158fb031a384cb9.svg"
+            src={withBasePath("/assets/febee0dc3de182eb1dae3bdcc158fb031a384cb9.svg")}
             alt=""
             className="w-[340px] h-[340px] object-contain"
           />

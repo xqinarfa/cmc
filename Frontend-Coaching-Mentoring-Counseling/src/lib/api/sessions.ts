@@ -1,6 +1,7 @@
 // API Client untuk modul Sesi — menghubungkan ke backend Go REST API
 
 import { convertImageToWebp } from "@/lib/imageToWebp";
+import { BASE_PATH, withBasePath } from "@/lib/basePath";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
@@ -508,13 +509,23 @@ async function apiFetch<T>(
       }
 
       // If refresh failed or unavailable: clear invalid token and redirect to login
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      // window.location.pathname menyertakan basePath (mis. /cmc), sedangkan
+      // param redirect memakai path aplikasi (tanpa basePath) seperti router.
+      const appPath =
+        typeof window !== "undefined" && BASE_PATH && window.location.pathname.startsWith(BASE_PATH)
+          ? window.location.pathname.slice(BASE_PATH.length) || "/"
+          : typeof window !== "undefined"
+            ? window.location.pathname
+            : "";
+      if (typeof window !== "undefined" && !appPath.startsWith("/login")) {
         localStorage.removeItem("auth_token");
         localStorage.removeItem("cmc_token");
         localStorage.removeItem("token");
-        window.location.href = `/login?error=session_expired&redirect=${encodeURIComponent(
-          window.location.pathname + window.location.search
-        )}`;
+        window.location.href = withBasePath(
+          `/login?error=session_expired&redirect=${encodeURIComponent(
+            appPath + window.location.search
+          )}`
+        );
       }
     }
 
@@ -1389,4 +1400,80 @@ export async function updateCurrentUserProfile(
     window.dispatchEvent(new CustomEvent("cmc_user_updated", { detail: updated }));
   }
   return updated;
+}
+
+// ─── Reporting Keaktifan Coaching & Reward Praktisi ─────────────────────────
+
+export interface ApiSessionReportingSummary {
+  year: number;
+  month?: string;
+  session_type?: string;
+  total_sessions: number;
+  ongoing_sessions: number;
+  pending_sessions: number;
+  completed_sessions: number;
+  total_meetings: number;
+  total_active_practitioners: number;
+  total_active_participants: number;
+  total_certificates: number;
+  total_jp_earned: number;
+}
+
+export interface ApiPractitionerActivityRow {
+  rank: number;
+  nip: string;
+  nama: string;
+  jabatan?: string;
+  unit_kerja?: string;
+  roles: string;
+  total_sessions: number;
+  completed_sessions: number;
+  ongoing_sessions: number;
+  total_meetings: number;
+  unique_participants: number;
+  total_jp: number;
+  total_certificates: number;
+  reward_tier: string;
+}
+
+export interface ApiParticipantActivityRow {
+  rank: number;
+  nip: string;
+  nama: string;
+  jabatan?: string;
+  unit_kerja?: string;
+  total_sessions: number;
+  completed_sessions: number;
+  ongoing_sessions: number;
+  total_meetings: number;
+  total_jp: number;
+  total_certificates: number;
+}
+
+export interface ApiUnitActivityRow {
+  unit_kerja: string;
+  total_sessions: number;
+  completed_sessions: number;
+  active_participants: number;
+  total_jp: number;
+}
+
+export interface ApiSessionReporting {
+  summary: ApiSessionReportingSummary;
+  practitioner_leaderboard: ApiPractitionerActivityRow[];
+  participant_leaderboard: ApiParticipantActivityRow[];
+  unit_summary: ApiUnitActivityRow[];
+}
+
+export async function fetchSessionReporting(params?: {
+  year?: number;
+  month?: string;
+  type?: string;
+}): Promise<ApiSessionReporting> {
+  const qs = new URLSearchParams();
+  if (params?.year && params.year > 0) qs.set("year", String(params.year));
+  if (params?.month && params.month.trim()) qs.set("month", params.month.trim());
+  if (params?.type && params.type.trim()) qs.set("type", params.type.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<ApiSessionReporting>(`/sessions/reporting${suffix}`);
 }

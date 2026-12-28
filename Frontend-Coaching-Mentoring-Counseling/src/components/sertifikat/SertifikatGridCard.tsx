@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/basePath";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { CertificateItem } from "@/lib/certificateData";
 
@@ -62,7 +63,7 @@ export default function SertifikatGridCard({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/febee0dc3de182eb1dae3bdcc158fb031a384cb9.svg"
+            src={withBasePath("/assets/febee0dc3de182eb1dae3bdcc158fb031a384cb9.svg")}
             alt=""
             className="w-36 h-36 object-contain"
           />

@@ -399,6 +399,7 @@ export default function AppNavbar({
     if (pathname.startsWith("/program")) return "Program";
     if (pathname.startsWith("/pengembangan")) return "Pengembangan";
     if (pathname.startsWith("/sertifikat")) return "Sertifikat";
+    if (pathname.startsWith("/laporan")) return "Laporan";
     if (pathname.startsWith("/diskusi") || pathname.startsWith("/pesan"))
       return "Pesan";
     if (pathname.startsWith("/pengaturan")) return "Pengaturan";
@@ -447,6 +448,8 @@ export default function AppNavbar({
       }
     } else if (id === "Sertifikat") {
       router.push("/sertifikat");
+    } else if (id === "Laporan") {
+      router.push("/laporan");
     } else if (id === "Pesan") {
       router.push("/diskusi");
     } else if (id === "Pengembangan") {
@@ -460,6 +463,7 @@ export default function AppNavbar({
     { id: "Beranda", label: "Beranda" },
     // { id: "Sesi", label: "Sesi" },
     { id: "Sertifikat", label: "Sertifikat" },
+    { id: "Laporan", label: "Laporan" },
     { id: "Pesan", label: "Pesan" },
     ...(canAccessMaster ? [{ id: "Master", label: "Master" }] : []),
     // { id: "Pengembangan", label: "Pengembangan" },

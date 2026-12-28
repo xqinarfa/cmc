@@ -169,7 +169,7 @@ func (h *AuthHandler) LoginEduhub(c *gin.Context) {
 	frontendURL := getFrontendURL(c)
 
 	if token == "" {
-		if strings.Contains(c.GetHeader("Accept"), "text/html") {
+		if isBrowserNavigation(c) {
 			c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/login?error=%s", frontendURL, url.QueryEscape("Token parameter is required")))
 			return
 		}
@@ -198,7 +198,7 @@ func (h *AuthHandler) LoginEduhub(c *gin.Context) {
 	}
 
 	if err != nil {
-		if strings.Contains(c.GetHeader("Accept"), "text/html") {
+		if isBrowserNavigation(c) {
 			c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/login?error=%s", frontendURL, url.QueryEscape(err.Error())))
 			return
 		}
@@ -206,24 +206,26 @@ func (h *AuthHandler) LoginEduhub(c *gin.Context) {
 		return
 	}
 
-	// Jika JSON API request (dari frontend fetch)
-	if strings.Contains(c.GetHeader("Accept"), "application/json") && !strings.Contains(c.GetHeader("Accept"), "text/html") {
-		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"message": "EduHub SSO Authentication successful",
-			"token":   res.Tokens.AccessToken,
-			"tokens":  res.Tokens,
-			"user":    res.User,
-			"data": gin.H{
-				"token":  res.Tokens.AccessToken,
-				"tokens": res.Tokens,
-				"user":   res.User,
-			},
-		})
+	// Browser dibuka langsung dari redirect EduHub (bukan fetch): token sudah
+	// divalidasi, jadi langsung redirect ke frontend membawa token CMC.
+	// Token dikirim lewat fragment (#...) agar tidak ikut terkirim ke server
+	// atau tercatat di log akses / WAF; frontend membacanya dari location.hash.
+	if isBrowserNavigation(c) {
+		fragment := url.Values{}
+		fragment.Set("access_token", res.Tokens.AccessToken)
+		if res.Tokens.RefreshToken != "" {
+			fragment.Set("refresh_token", res.Tokens.RefreshToken)
+		}
+		if res.Tokens.TokenType != "" {
+			fragment.Set("token_type", res.Tokens.TokenType)
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Redirect(http.StatusFound, fmt.Sprintf("%s/sso#%s", frontendURL, fragment.Encode()))
 		return
 	}
 
-	// Default: return JSON (untuk fetch dari callback page)
+	// Default: return JSON (untuk fetch dari halaman /sso atau callback frontend)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "EduHub SSO Authentication successful",
@@ -432,6 +434,16 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	}
 
 	response.JSON(c, http.StatusOK, "Successfully logged out", nil)
+}
+
+// isBrowserNavigation membedakan navigasi halaman (redirect dari EduHub) dari
+// fetch/XHR frontend. fetch() mengirim Accept "*/*" dan Sec-Fetch-Mode "cors",
+// sedangkan navigasi browser mengirim Accept "text/html,..." dan "navigate".
+func isBrowserNavigation(c *gin.Context) bool {
+	if mode := c.GetHeader("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	return strings.Contains(c.GetHeader("Accept"), "text/html")
 }
 
 func getFrontendURL(c *gin.Context) string {

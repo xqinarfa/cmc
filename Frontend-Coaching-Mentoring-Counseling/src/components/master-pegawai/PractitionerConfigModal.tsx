@@ -271,29 +271,35 @@ export default function PractitionerConfigModal({
     {
       key: "coach" as const,
       label: "Coach",
-      desc: "Pendamping sesi Coaching untuk peningkatan kinerja & pemecahan masalah.",
+      criteria: "WI (Coach Center)",
+      desc: "Widyaiswara / Coach Center — pendamping sesi Coaching untuk peningkatan kinerja & pemecahan masalah.",
       checked: isCoach,
       toggle: () => setIsCoach((v) => !v),
       activeStyle: "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600",
       badgeStyle: "bg-blue-600 text-white",
+      criteriaStyle: "bg-blue-50 text-blue-700 border-blue-200",
     },
     {
       key: "mentor" as const,
       label: "Mentor",
-      desc: "Pendamping sesi Mentoring untuk transfer pengetahuan & pengalaman.",
+      criteria: "Sudah ikut CMC & Atasan",
+      desc: "Pegawai/Atasan yang telah mengikuti CMC — pendamping sesi Mentoring untuk transfer pengetahuan & pengalaman.",
       checked: isMentor,
       toggle: () => setIsMentor((v) => !v),
       activeStyle: "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600",
       badgeStyle: "bg-emerald-600 text-white",
+      criteriaStyle: "bg-emerald-50 text-emerald-700 border-emerald-200",
     },
     {
       key: "consultant" as const,
-      label: "Consultant",
-      desc: "Pendamping sesi Counseling / konsultasi pengembangan diri & karier.",
+      label: "Counselor",
+      criteria: "PPK atau Psikolog",
+      desc: "PPK atau Psikolog — pendamping sesi Counseling / konsultasi pengembangan diri & karier.",
       checked: isConsultant,
       toggle: () => setIsConsultant((v) => !v),
       activeStyle: "border-amber-600 bg-amber-50/70 ring-1 ring-amber-600",
       badgeStyle: "bg-amber-600 text-white",
+      criteriaStyle: "bg-amber-50 text-amber-800 border-amber-200",
     },
   ];
 
@@ -402,9 +408,16 @@ export default function PractitionerConfigModal({
                           <Check className="size-3.5" />
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 leading-relaxed">
-                        {item.desc}
-                      </p>
+                      <div className="space-y-1.5">
+                        <span
+                          className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.criteriaStyle}`}
+                        >
+                          Kriteria: {item.criteria}
+                        </span>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {item.desc}
+                        </p>
+                      </div>
                     </button>
                   ))}
                 </div>
