@@ -10,6 +10,8 @@ interface SesiCardProps {
   copiedTokenId?: string | null;
   sendingNotifId?: string | null;
   canVerifyAsPractitioner?: boolean;
+  currentUserNip?: string;
+  currentUserId?: string;
   onCopyToken?: (sessionId: string, token: string) => void;
   onResendNotif?: (sessionId: string, title: string) => void;
   onAcceptSession?: (session: SessionItem) => void;
@@ -21,10 +23,10 @@ interface SesiCardProps {
 export default function SesiCard({
   session,
   index,
-  copiedTokenId,
   sendingNotifId,
   canVerifyAsPractitioner = false,
-  onCopyToken,
+  currentUserNip,
+  currentUserId,
   onResendNotif,
   onAcceptSession,
   onDeclineSession,
@@ -40,6 +42,62 @@ export default function SesiCard({
     canVerifyAsPractitioner &&
     Boolean(onAcceptSession || onDeclineSession);
 
+  // Deteksi peran pengguna yang login pada sesi ini: Coachee/Peserta, Coach/Mentor/Consultant, atau Verifikator
+  const norm = (v?: string) => (v ? v.trim().replace(/\s+/g, "").toLowerCase() : "");
+  let effectiveNip = norm(currentUserNip);
+  let effectiveId = currentUserId || "";
+  if (!effectiveNip && typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("user") || localStorage.getItem("cmc_user");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        effectiveNip = norm(parsed?.nip);
+        if (!effectiveId && parsed?.id) effectiveId = String(parsed.id);
+      }
+    } catch {}
+  }
+
+  const isViewerPractitioner = Boolean(
+    (effectiveId && session.practitionerId && effectiveId === session.practitionerId) ||
+    (effectiveNip && session.practitionerNip && effectiveNip === norm(session.practitionerNip)),
+  );
+  const isViewerVerifikator = Boolean(
+    effectiveNip && session.atasanNip && effectiveNip === norm(session.atasanNip),
+  );
+  const isViewerParticipant = Boolean(
+    effectiveNip &&
+    ((session.pesertaNip && effectiveNip === norm(session.pesertaNip)) ||
+      (session.participantNips || []).some((n) => norm(n) === effectiveNip)),
+  );
+
+  const practitionerRoleLabel = isMentoring
+    ? "Mentor"
+    : isCounseling
+      ? "Consultant"
+      : "Coach";
+  const participantRoleLabel = isMentoring
+    ? "Mentee"
+    : isCounseling
+      ? "Klien"
+      : "Coachee";
+
+  const viewerRoleBadge = isViewerPractitioner
+    ? {
+        label: `Sebagai ${practitionerRoleLabel}`,
+        className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+      }
+    : isViewerVerifikator
+      ? {
+          label: "Sebagai Verifikator",
+          className: "bg-amber-50 text-amber-800 border-amber-200",
+        }
+      : isViewerParticipant
+        ? {
+            label: `Sebagai ${participantRoleLabel}`,
+            className: "bg-blue-50 text-blue-800 border-blue-200",
+          }
+        : null;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 14 }}
@@ -52,8 +110,8 @@ export default function SesiCard({
       <div className="p-5 sm:p-5.5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         {/* Left Information */}
         <div className="flex flex-col gap-2 flex-1 min-w-0">
-          {/* Type & Status Badges */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Type & User Role Badges */}
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Category Badge */}
             <div
               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm text-[11px] font-bold uppercase tracking-[0.5px] ${
@@ -66,6 +124,15 @@ export default function SesiCard({
             >
               <span>{session.category}</span>
             </div>
+
+            {/* Role Badge: Coachee / Coach / Verifikator */}
+            {viewerRoleBadge && (
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${viewerRoleBadge.className}`}
+              >
+                {viewerRoleBadge.label}
+              </span>
+            )}
           </div>
 
           {/* Title: Clickable link */}
@@ -76,16 +143,36 @@ export default function SesiCard({
             {session.title}
           </Link>
 
-          {/* Meta Info: Pegawai (Peserta) & Pendamping + NIP */}
+          {/* Meta Info: Peserta (Coachee/Mentee) & Pendamping (Coach/Mentor/Consultant) */}
           <div className="flex items-start gap-x-6 gap-y-2 flex-wrap text-[12.5px] text-[#64748b] pt-0.5">
-            <div className="flex flex-col leading-tight">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold text-[#334155]">
-                  {session.mentorOrCoachName}
+            {session.pesertaName && (
+              <div className="flex flex-col leading-tight">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#94a3b8]">
+                  {participantRoleLabel}
+                  {session.pesertaCount && session.pesertaCount > 1
+                    ? ` (+${session.pesertaCount - 1} lainnya)`
+                    : ""}
                 </span>
+                <span className="font-semibold text-[#0f172a] mt-0.5">
+                  {session.pesertaName}
+                </span>
+                {session.pesertaNip && (
+                  <p className="text-[11px] text-[#64748b] font-mono mt-0.5">
+                    NIP: {session.pesertaNip}
+                  </p>
+                )}
               </div>
+            )}
+
+            <div className="flex flex-col leading-tight">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#94a3b8]">
+                {practitionerRoleLabel}
+              </span>
+              <span className="font-semibold text-[#334155] mt-0.5">
+                {session.mentorOrCoachName}
+              </span>
               {session.practitionerNip && (
-                <p className="text-[11.5px] text-[#64748b] font-mono mt-0.5">
+                <p className="text-[11px] text-[#64748b] font-mono mt-0.5">
                   NIP: {session.practitionerNip}
                 </p>
               )}
@@ -94,54 +181,7 @@ export default function SesiCard({
         </div>
 
         {/* Right Actions */}
-        <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0 min-w-[220px]">
-          {/* Token Box for waiting confirmation */}
-          {session.token && (
-            <button
-              type="button"
-              onClick={() =>
-                onCopyToken && onCopyToken(session.id, session.token!)
-              }
-              className="bg-[#f7f9fb] hover:bg-slate-100 border border-[#e2e6eb] border-dashed rounded-[6px] px-2.5 py-1 flex items-center gap-2 cursor-pointer transition-colors group/btn"
-              title="Klik untuk menyalin token pairing"
-            >
-              <span className="text-[11.5px] text-[#64748b]">Token</span>
-              <span className="font-bold text-[12px] text-[#0a2540] tracking-wider font-mono">
-                {session.token}
-              </span>
-              <span className="size-5 rounded bg-white border border-slate-200 flex items-center justify-center text-[#64748b] group-hover/btn:text-[#0a2540] transition-colors">
-                {copiedTokenId === session.id ? (
-                  <svg
-                    className="size-3.5 text-emerald-600"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                ) : (
-                  <svg
-                    className="size-3 text-[#64748b]"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"
-                    />
-                  </svg>
-                )}
-              </span>
-            </button>
-          )}
+        <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0 min-w-[180px]">
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2 flex-wrap justify-start md:justify-end">
@@ -186,9 +226,11 @@ export default function SesiCard({
               </button>
             )}
 
-            {/* Waiting Confirmation Resend Notif (when viewer is not verifying as practitioner) */}
+            {/* Waiting Confirmation Resend Notif (hanya untuk Peserta, bukan Coach/Verifikator) */}
             {session.status === "menunggu_konfirmasi" &&
-              !showPractitionerVerifyActions && (
+              !showPractitionerVerifyActions &&
+              !isViewerPractitioner &&
+              !isViewerVerifikator && (
                 <button
                   type="button"
                   disabled={sendingNotifId === session.id}

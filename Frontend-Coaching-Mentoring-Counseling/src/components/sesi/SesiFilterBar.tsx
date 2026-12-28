@@ -130,13 +130,13 @@ export default function SesiFilterBar({
 
   return (
     <div className="flex flex-col gap-3 pt-1">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3">
         {/* Tablist Pill Buttons */}
         <LayoutGroup id="sesi-tablist">
           <div
             role="tablist"
             aria-label="Filter status sesi"
-            className="bg-white border border-[#e2e6eb] rounded-[10px] p-[3px] inline-flex items-center gap-1 shadow-2xs self-start overflow-x-auto max-w-full no-scrollbar"
+            className="bg-white border border-[#e2e6eb] rounded-[10px] p-[3px] flex flex-wrap items-center gap-1 shadow-2xs self-start max-w-full"
           >
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -147,7 +147,7 @@ export default function SesiFilterBar({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onTabChange(tab.id)}
-                  className={`relative h-[34px] px-3.5 rounded-[7px] text-[12.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`relative h-[34px] px-3 rounded-[7px] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? "text-white font-semibold"
                       : "text-[#64748b] hover:text-[#0f172a] hover:bg-slate-50"

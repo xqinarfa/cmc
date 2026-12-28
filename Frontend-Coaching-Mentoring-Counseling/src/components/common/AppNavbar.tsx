@@ -4,7 +4,15 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
-import { User, LogOut, Award, HelpCircle } from "lucide-react";
+import {
+  User,
+  LogOut,
+  Award,
+  HelpCircle,
+  GraduationCap,
+  BookOpen,
+  Compass,
+} from "lucide-react";
 import { ASSETS } from "@/lib/assets";
 import {
   syncMyProfileWithSIK,
@@ -549,6 +557,40 @@ export default function AppNavbar({
 
           {/* Right: Actions Controls */}
           <div className="flex items-center gap-1">
+            {/* Tombol Cepat Ekosistem Kemenhub Corpu: LMS, KMS, EDP */}
+            <div className="hidden lg:flex items-center gap-0.5 mr-1.5 pr-2 border-r border-slate-200">
+              <a
+                href="https://bpsdm.kemenhub.go.id/elearning/"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka E-Learning (LMS)"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
+              >
+                <GraduationCap className="size-3.5 text-teal-600 shrink-0" />
+                <span>LMS</span>
+              </a>
+              <a
+                href="https://bpsdm.kemenhub.go.id/kms/"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka Knowledge Management System (KMS)"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
+              >
+                <BookOpen className="size-3.5 text-blue-600 shrink-0" />
+                <span>KMS</span>
+              </a>
+              <a
+                href="https://bpsdm.kemenhub.go.id/edp/"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka Employee Development Program (EDP)"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
+              >
+                <Compass className="size-3.5 text-amber-600 shrink-0" />
+                <span>EDP</span>
+              </a>
+            </div>
+
             {/* Dynamic Practitioner Availability Toggle (hanya tampil jika user ditunjuk sebagai Coach/Mentor/Consultant) */}
             {isPractitioner && (
               <button

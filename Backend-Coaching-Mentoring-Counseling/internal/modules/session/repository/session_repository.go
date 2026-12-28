@@ -85,6 +85,8 @@ func (r *SessionRepository) EnsureHasilCoachingSchema(ctx context.Context) error
 			ADD COLUMN IF NOT EXISTS hasil_tindak_lanjut TEXT NOT NULL DEFAULT '',
 			ADD COLUMN IF NOT EXISTS hasil_dampak_kinerja TEXT NOT NULL DEFAULT '',
 			ADD COLUMN IF NOT EXISTS hasil_submitted_at TIMESTAMPTZ`,
+		`ALTER TABLE session_pertemuan_peserta_catatan
+			ADD COLUMN IF NOT EXISTS durasi_menit INT NOT NULL DEFAULT 120`,
 	}
 	for _, stmt := range stmts {
 		if err := r.db.GormDB.WithContext(ctxTimeout).Exec(stmt).Error; err != nil {

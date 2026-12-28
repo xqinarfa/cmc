@@ -94,6 +94,7 @@ function CatatPertemuanContent() {
     return today.toISOString().split("T")[0];
   });
   const [waktu, setWaktu] = useState("09:00");
+  const [durasiMenit, setDurasiMenit] = useState<number>(120);
   const [moda, setModa] = useState<"Luring" | "Daring" | "Hybrid">("Luring");
   const [lokasi, setLokasi] = useState("");
   const [pertemuanKe, setPertemuanKe] = useState<number>(() => {
@@ -401,6 +402,8 @@ function CatatPertemuanContent() {
 
             // Populate form fields from existing note if present
             if (existingNote) {
+              if (existingNote.durasi_menit && existingNote.durasi_menit > 0)
+                setDurasiMenit(existingNote.durasi_menit);
               if (existingNote.tujuan) setTujuan(existingNote.tujuan);
               if (existingNote.identifikasi_kebutuhan)
                 setIdentifikasiKebutuhan(existingNote.identifikasi_kebutuhan);
@@ -519,12 +522,13 @@ function CatatPertemuanContent() {
 
   const canSelectParticipant =
     isAdmin || isPractitionerUser || isModeratorUser;
-  const canFillReport = isParticipant || canSelectParticipant;
+  // QC Row 12: Catatan pertemuan hanya boleh diisi oleh Coach/Mentor/Consultant, Moderator sesi, atau Admin
+  const canFillReport = canSelectParticipant;
 
   const handleNextStep = async () => {
     if (!canFillReport || !currentParticipant) {
       showToast(
-        `Akses Ditolak: Form pertemuan hanya dapat diisi oleh Peserta Sesi, ${practitionerRole}, Moderator, atau Admin.`,
+        `Akses Ditolak: Form pertemuan hanya dapat diisi oleh ${practitionerRole}, Moderator sesi, atau Admin.`,
       );
       return;
     }
@@ -583,7 +587,7 @@ function CatatPertemuanContent() {
 
     if (!canFillReport || !currentParticipant) {
       showToast(
-        `Akses Ditolak: Form catatan pertemuan hanya dapat diisi oleh Peserta Sesi, ${practitionerRole}, Moderator, atau Admin.`,
+        `Akses Ditolak: Form catatan pertemuan hanya dapat diisi oleh ${practitionerRole}, Moderator sesi, atau Admin.`,
       );
       return;
     }
@@ -686,6 +690,7 @@ function CatatPertemuanContent() {
           nama: userNama,
           tanggal,
           waktu,
+          durasi_menit: durasiMenit,
           moda,
           lokasi: lokasi.trim() || undefined,
           tujuan: tujuan.trim() || undefined,
@@ -797,6 +802,9 @@ function CatatPertemuanContent() {
         c.nip && c.nip.trim().toLowerCase() === found.nip.trim().toLowerCase(),
     );
     if (note) {
+      setDurasiMenit(
+        note.durasi_menit && note.durasi_menit > 0 ? note.durasi_menit : 120,
+      );
       if (note.tujuan) setTujuan(note.tujuan);
       setIdentifikasiKebutuhan(note.identifikasi_kebutuhan || "");
       setAreaPengembangan(note.area_pengembangan || "");
@@ -880,8 +888,8 @@ function CatatPertemuanContent() {
         <div className="grid gap-4 items-start">
           {/* Left Column: Form Card */}
           <div className="flex flex-col gap-8 min-w-0">
-            {/* Banner 1: Access Restricted if Logged In User is NOT a participant */}
-            {!isParticipant && !loadingSession && (
+            {/* Banner 1: Access Restricted if Logged In User is NOT Coach/Mentor/Consultant, Moderator, or Admin */}
+            {!canFillReport && !loadingSession && (
               <div className="bg-amber-50 border border-amber-300 rounded-[10px] p-4 flex flex-col gap-3 text-amber-950 shadow-xs">
                 <div className="flex items-start gap-3">
                   <div className="size-9 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
@@ -905,9 +913,9 @@ function CatatPertemuanContent() {
                     </h4>
                     <p className="text-xs text-amber-900 leading-relaxed">
                       <strong>
-                        Form catatan pertemuan (+2 JP) hanya dapat diisi oleh
-                        peserta terdaftar, {practitionerRole}, Moderator, atau
-                        Admin pada sesi ini.
+                        Form catatan pertemuan (+2 JP) hanya dapat diisi oleh{" "}
+                        {practitionerRole}, Moderator sesi, atau Admin pada sesi
+                        ini.
                       </strong>
                     </p>
                     <p className="text-[11.5px] text-amber-800">
@@ -932,8 +940,8 @@ function CatatPertemuanContent() {
               </div>
             )}
 
-            {/* Banner 2: Active Participant Card (Strictly Bound to Logged In User) */}
-            {isParticipant && targetPeserta && (
+            {/* Banner 2: Active Participant Card */}
+            {canFillReport && targetPeserta && (
               <div className="bg-white border border-[#e2e6eb] rounded-[10px] p-4 flex flex-col gap-3 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -1028,6 +1036,8 @@ function CatatPertemuanContent() {
                         onTanggalChange={setTanggal}
                         waktu={waktu}
                         onWaktuChange={setWaktu}
+                        durasiMenit={durasiMenit}
+                        onDurasiMenitChange={setDurasiMenit}
                         moda={moda}
                         onModaChange={setModa}
                         lokasi={lokasi}

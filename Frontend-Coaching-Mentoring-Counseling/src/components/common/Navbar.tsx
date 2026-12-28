@@ -8,6 +8,7 @@ import {
   GraduationCap,
   BookOpen,
   Users,
+  Compass,
   LayoutGrid,
   User,
   Menu,
@@ -124,7 +125,7 @@ export default function Navbar() {
             </Link>
 
             <Link
-              href="https://kms.hulunautika.com"
+              href="https://bpsdm.kemenhub.go.id/kms/"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
@@ -132,6 +133,17 @@ export default function Navbar() {
             >
               <BookOpen className="w-4 h-4 text-blue-600" />
               <span className="text-xs sm:text-sm font-semibold">KMS</span>
+            </Link>
+
+            <Link
+              href="https://bpsdm.kemenhub.go.id/edp/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
+              title="Employee Development Program (EDP)"
+            >
+              <Compass className="w-4 h-4 text-amber-600" />
+              <span className="text-xs sm:text-sm font-semibold">EDP</span>
             </Link>
 
             <Link

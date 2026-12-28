@@ -1046,20 +1046,30 @@ func (h *SessionHandler) UploadCatatanAttachment(c *gin.Context) {
 		return
 	}
 
-	const maxCatatanFileBytes = 10 << 20 // 10 MB
-	if fileHeader.Size > maxCatatanFileBytes {
-		response.Error(c, http.StatusBadRequest, "FILE_TOO_LARGE", "Ukuran file maksimal 10 MB", nil)
-		return
-	}
-
 	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	videoExts := map[string]bool{
+		".mp4": true, ".webm": true, ".mov": true,
+	}
 	allowedExts := map[string]bool{
 		".pdf": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true,
 		".ppt": true, ".pptx": true, ".txt": true, ".csv": true, ".zip": true,
 		".png": true, ".jpg": true, ".jpeg": true, ".webp": true,
+		".mp4": true, ".webm": true, ".mov": true,
 	}
 	if !allowedExts[ext] {
-		response.Error(c, http.StatusBadRequest, "UNSUPPORTED_FILE_TYPE", "Format file harus berupa PDF, Word, Excel, PPT, atau gambar (PNG/JPG/WEBP).", nil)
+		response.Error(c, http.StatusBadRequest, "UNSUPPORTED_FILE_TYPE", "Format file harus berupa PDF, Word, Excel, PPT, gambar (PNG/JPG/WEBP), atau video (MP4/WEBM/MOV).", nil)
+		return
+	}
+
+	const maxCatatanFileBytes = 10 << 20      // 10 MB untuk dokumen & foto
+	const maxCatatanVideoBytes = 25 << 20     // 25 MB untuk video bukti dokumentasi
+	if videoExts[ext] {
+		if fileHeader.Size > maxCatatanVideoBytes {
+			response.Error(c, http.StatusBadRequest, "FILE_TOO_LARGE", "Ukuran file video maksimal 25 MB", nil)
+			return
+		}
+	} else if fileHeader.Size > maxCatatanFileBytes {
+		response.Error(c, http.StatusBadRequest, "FILE_TOO_LARGE", "Ukuran file maksimal 10 MB", nil)
 		return
 	}
 

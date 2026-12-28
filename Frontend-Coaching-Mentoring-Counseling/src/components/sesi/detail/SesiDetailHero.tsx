@@ -33,6 +33,7 @@ export interface SesiDetailHeroProps {
   isCancelled?: boolean;
   isPending?: boolean;
   isCompleted?: boolean;
+  hasCertificate?: boolean;
   isVerifikator?: boolean;
   token?: string;
   practitionerRole?: string;
@@ -62,6 +63,7 @@ export default function SesiDetailHero({
   isCancelled = false,
   isPending = false,
   isCompleted = false,
+  hasCertificate = false,
   isVerifikator = false,
   token,
   practitionerRole = "Coach",
@@ -75,7 +77,7 @@ export default function SesiDetailHero({
   const hasAnyAction =
     showActions &&
     Boolean(
-      isCompleted ||
+      (isCompleted && hasCertificate) ||
       (canAdminEditOrResubmit && (onEditSession || onResubmitSession)) ||
       (isAwaitingPractitioner &&
         (onAcceptByPractitioner || onDeclineByPractitioner)) ||
@@ -282,8 +284,8 @@ export default function SesiDetailHero({
               />
 
               <div className="relative z-10 flex flex-wrap items-center justify-end gap-2">
-                {/* Status Selesai & Disetujui: Akses cepat ke Sertifikat */}
-                {isCompleted && (
+                {/* Status Selesai & Disetujui: Akses cepat ke Sertifikat (hanya tampil jika user memiliki sertifikat JP > 0) */}
+                {isCompleted && hasCertificate && (
                   <Link
                     href="/sertifikat"
                     className="h-[34px] px-3.5 rounded-[8px] bg-[#067647] hover:bg-[#05603a] text-white font-semibold text-[12px] inline-flex items-center justify-center gap-1.5 transition-colors shadow-2xs border border-[#067647]"

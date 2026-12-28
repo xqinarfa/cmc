@@ -174,74 +174,32 @@ export default function Step3Konfirmasi({
         </div>
       </div>
 
-      {/* 2. SETELAH SESI DIBUAT (Alur Verifikasi Pendamping) */}
-      <div className="bg-white border border-[#e2e6eb] rounded-[10px] pb-[20px] shadow-2xs flex flex-col gap-[16px]">
-        <div className="border-b border-[#eef1f5] pb-[15.75px] pt-[15.5px] px-[22px] flex items-center gap-2.5">
-          <div className="size-[15px] text-[#0f172a]">
-            <svg
-              className="w-full h-full"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-          </div>
-          <h2 className="font-bold text-[#0f172a] text-[13.5px] leading-[20.25px]">
-            Alur Setelah Sesi Diajukan
-          </h2>
-        </div>
-
-        <div className="px-[22px] flex flex-col gap-[12px]">
-          {/* Item 1 */}
-          <div className="flex items-start gap-[12px]">
-            <div className="size-[22px] rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-bold text-[11px] shrink-0">
-              1
-            </div>
-            <p className="text-[12.5px] leading-[18.75px] text-[#0f172a] font-medium pt-0.5">
-              Pengajuan sesi dikirim ke{" "}
-              <strong className="font-bold text-[#0f172a]">
-                {jenisKegiatan === "mentoring"
-                  ? "Mentor"
-                  : jenisKegiatan === "counseling"
-                    ? "Consultant"
-                    : "Coach"}
-                {selectedCoach ? ` (${selectedCoach})` : ""}
-              </strong>{" "}
-              untuk verifikasi kesediaan (<strong>diterima dengan catatan</strong>{" "}
-              atau <strong>ditolak dengan catatan</strong>).
-            </p>
-          </div>
-
-          {/* Item 2 */}
-          <div className="flex items-start gap-[12px]">
-            <div className="size-[22px] rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center font-bold text-[11px] shrink-0">
-              2
-            </div>
-            <p className="text-[12.5px] leading-[18.75px] text-[#334155] font-normal pt-0.5">
-              Setelah diterima, sesi berstatus{" "}
-              <strong className="font-bold text-emerald-700">Berlangsung</strong>{" "}
-              dan jadwal pertemuan serta laporan peserta dapat mulai diisi.
-            </p>
-          </div>
-
-          {/* Item 3 */}
-          <div className="flex items-start gap-[12px]">
-            <div className="size-[22px] rounded-full bg-[#f1f4f8] text-[#64748b] flex items-center justify-center font-bold text-[11px] shrink-0">
-              3
-            </div>
-            <p className="text-[12.5px] leading-[18.75px] text-[#334155] font-normal pt-0.5">
-              Setelah seluruh pertemuan selesai, sesi diajukan ke{" "}
-              <strong className="font-bold text-[#0f172a]">
-                Verifikator ({atasanLangsung || "Atasan Langsung"})
-              </strong>{" "}
-              untuk persetujuan akhir dan penerbitan sertifikat.
-            </p>
-          </div>
-        </div>
+      {/* 2. KETERANGAN SINGKAT ALUR SESI */}
+      <div className="bg-slate-50 border border-[#e2e6eb] rounded-[10px] px-[20px] py-[14px] flex items-start gap-2.5">
+        <svg
+          className="size-4 text-[#0a2540] shrink-0 mt-0.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+        <p className="text-[12.5px] leading-relaxed text-[#334155]">
+          Pengajuan akan dikonfirmasi oleh{" "}
+          <strong className="text-[#0f172a]">
+            {jenisKegiatan === "mentoring"
+              ? "Mentor"
+              : jenisKegiatan === "counseling"
+                ? "Consultant"
+                : "Coach"}
+          </strong>{" "}
+          sebelum sesi berlangsung, lalu diverifikasi oleh{" "}
+          <strong className="text-[#0f172a]">Verifikator</strong> setelah sesi
+          selesai untuk penerbitan sertifikat.
+        </p>
       </div>
     </motion.div>
   );

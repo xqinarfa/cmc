@@ -41,6 +41,8 @@ export interface SessionItem {
   rawStatus?: string;
   practitionerId?: string;
   practitionerNip?: string;
+  atasanNip?: string;
+  atasanName?: string;
   practitionerDecision?: string;
   practitionerNote?: string;
   practitionerDecidedBy?: string;

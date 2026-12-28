@@ -241,7 +241,7 @@ export default function Step3TindakLanjut({
         <label className="w-full bg-[#f7f9fb] border border-[#e2e6eb] border-dashed rounded-[8px] p-6 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#0a2540] hover:bg-slate-100/60 transition-colors group">
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
             multiple
             disabled={uploadingPhoto}
             className="hidden"
@@ -262,10 +262,10 @@ export default function Step3TindakLanjut({
             )}
           </div>
           <span className="font-medium text-[#334155] text-[13px] leading-[19.5px]">
-            {uploadingPhoto ? "Mengonversi ke WebP & mengunggah..." : "Klik untuk unggah foto"}
+            {uploadingPhoto ? "Mengunggah bukti dokumentasi..." : "Klik untuk unggah foto atau video"}
           </span>
           <span className="font-normal text-[#94a3b8] text-[11.5px] leading-[17.25px]">
-            JPG, PNG, WEBP (otomatis dikonversi WebP) · maks. 5 file
+            Foto (JPG, PNG, WEBP · maks. 10 MB) atau Video (MP4, WEBM, MOV · maks. 25 MB) · maks. 5 file
           </span>
         </label>
 
@@ -274,20 +274,31 @@ export default function Step3TindakLanjut({
             {buktiFotoFiles.map((raw, idx) => {
               const item = parseCatatanFileEntry(raw);
               const href = item.url ? resolveBackendFileUrl(item.url) : "";
+              const isVideoFile = /\.(mp4|webm|mov)(\?.*)?$/i.test(
+                item.url || item.name,
+              );
               return (
                 <div
                   key={idx}
                   className="relative rounded-[8px] bg-[#f1f4f8] border border-[#e2e6eb] overflow-hidden text-xs"
                 >
                   {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer" className="block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                    isVideoFile ? (
+                      <video
                         src={href}
-                        alt={item.name}
-                        className="w-full h-24 object-cover"
+                        controls
+                        className="w-full h-24 object-cover bg-black"
                       />
-                    </a>
+                    ) : (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={href}
+                          alt={item.name}
+                          className="w-full h-24 object-cover"
+                        />
+                      </a>
+                    )
                   ) : (
                     <div className="px-3 py-2 font-medium text-slate-800 truncate">
                       {item.name}

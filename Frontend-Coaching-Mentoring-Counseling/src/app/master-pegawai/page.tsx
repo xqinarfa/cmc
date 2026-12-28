@@ -278,7 +278,7 @@ function MasterPegawaiContent() {
           selectedUnit !== "all" ? selectedUnit : "",
           selectedSubUnit !== "all" ? selectedSubUnit : "",
           selectedSatker !== "all" ? selectedSatker : "",
-          selectedStatus !== "all" ? selectedStatus : "",
+          "",
           {
             page: currentPage,
             includeStats: needStats,
@@ -1014,7 +1014,6 @@ function MasterPegawaiContent() {
       .map((s) => ({
         value: s.nama,
         label: s.nama,
-        code: s.kode,
       }));
   }, [availableSatkers]);
 
@@ -1029,7 +1028,6 @@ function MasterPegawaiContent() {
       .map((u) => ({
         value: u.nama,
         label: u.nama,
-        code: u.kode,
       }));
   }, [availableUnits]);
 
@@ -1045,7 +1043,6 @@ function MasterPegawaiContent() {
       .map((u) => ({
         value: u.nama,
         label: u.nama,
-        code: u.kode,
       }));
   }, [unitKerjaList]);
 
@@ -1060,15 +1057,17 @@ function MasterPegawaiContent() {
       .map((sub) => ({
         value: sub.nama,
         label: sub.nama,
-        code: sub.kode,
       }));
   }, [availableSubUnits]);
 
   const statusSelectOptions = useMemo(
     () => [
-      { value: "PNS", label: "PNS (Tetap)" },
-      { value: "PPPK", label: "PPPK" },
-      { value: "NON_PNS", label: "Lainnya" },
+      { value: "coach", label: "Coach" },
+      { value: "mentor", label: "Mentor" },
+      { value: "consultant", label: "Consultant" },
+      { value: "super_admin", label: "Super Admin" },
+      { value: "admin", label: "Admin" },
+      { value: "pegawai", label: "Pegawai" },
     ],
     [],
   );
@@ -1086,8 +1085,29 @@ function MasterPegawaiContent() {
     });
   }, [unitKerjaList, syncSearchQuery]);
 
-  // Active employee list for the current page (server-side filtered & paginated)
-  const filteredList = pegawaiList;
+  // Active employee list filtered by Role / Praktisi (Coach / Mentor / Consultant / System Role)
+  const filteredList = useMemo(() => {
+    if (selectedStatus === "all") return pegawaiList;
+    return pegawaiList.filter((p) => {
+      const role = (p.system_role || "pegawai").toLowerCase();
+      switch (selectedStatus) {
+        case "coach":
+          return Boolean(p.is_coach);
+        case "mentor":
+          return Boolean(p.is_mentor);
+        case "consultant":
+          return Boolean(p.is_consultant);
+        case "super_admin":
+          return role === "super_admin";
+        case "admin":
+          return role === "admin";
+        case "pegawai":
+          return role === "pegawai" || role === "client" || role === "";
+        default:
+          return true;
+      }
+    });
+  }, [pegawaiList, selectedStatus]);
 
   // Overview statistics calculation (reflects verified global database counts)
   const stats = useMemo(() => {
@@ -1571,7 +1591,7 @@ function MasterPegawaiContent() {
                 }}
                 options={satkerSelectOptions}
                 allOptionLabel="Semua Satuan Kerja"
-                searchPlaceholder="Cari Satuan Kerja / Kode..."
+                searchPlaceholder="Cari Satuan Kerja..."
                 triggerClassName="max-w-[210px] w-auto"
                 title="Pilih Satuan Kerja / Kantor Induk (Bisa dicari)"
               />
@@ -1587,7 +1607,7 @@ function MasterPegawaiContent() {
                   }}
                   options={unitSelectOptions}
                   allOptionLabel="Semua Unit Kerja"
-                  searchPlaceholder="Cari Unit Kerja / Balai / Kode..."
+                  searchPlaceholder="Cari Unit Kerja / Balai..."
                   triggerClassName="max-w-[220px] w-auto"
                   title="Pilih Unit Kerja / Kantor / Balai (Bisa dicari)"
                 />
@@ -1612,12 +1632,12 @@ function MasterPegawaiContent() {
                 }}
                 options={subUnitSelectOptions}
                 allOptionLabel="Semua Sub Unit Kerja"
-                searchPlaceholder="Cari Sub Unit Kerja / Kode..."
+                searchPlaceholder="Cari Sub Unit Kerja..."
                 triggerClassName="max-w-[230px] w-auto"
                 title="Pilih Sub Unit Kerja (Bisa dicari)"
               />
 
-              {/* Status Kepegawaian */}
+              {/* Filter Role / Praktisi */}
               <SearchableSelect
                 value={selectedStatus}
                 onChange={(val) => {
@@ -1625,11 +1645,11 @@ function MasterPegawaiContent() {
                   setCurrentPage(1);
                 }}
                 options={statusSelectOptions}
-                allOptionLabel="Semua Status"
-                searchPlaceholder="Cari status..."
-                triggerClassName="max-w-[170px] w-auto"
-                dropdownClassName="w-48"
-                title="Pilih Status Kepegawaian"
+                allOptionLabel="Semua Role / Praktisi"
+                searchPlaceholder="Cari role / praktisi..."
+                triggerClassName="max-w-[190px] w-auto"
+                dropdownClassName="w-52"
+                title="Filter berdasarkan Role atau Praktisi (Coach / Mentor / Consultant)"
               />
 
               {/* View Switcher */}
@@ -1857,68 +1877,37 @@ function MasterPegawaiContent() {
                       onClick={() => handleOpenDetail(p)}
                       className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
                     >
-                      {/* Avatar & Nama */}
-                      <td className="py-3 pl-5 pr-4">
-                        <div className="flex items-center gap-3">
-                          <div className="size-9 rounded-full bg-[#0a2540]/10 text-[#0a2540] border border-[#0a2540]/15 flex items-center justify-center font-bold text-[11px] shrink-0">
-                            {getInitials(p.nama)}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-[#0f172a] group-hover:text-[#0a2540] transition-colors">
-                              {formatFullName(p)}
-                            </div>
-                            <div className="text-[11.5px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                              <span>
-                                {p.jenis_kelamin === "L"
-                                  ? "Laki-laki"
-                                  : p.jenis_kelamin === "P"
-                                    ? "Perempuan"
-                                    : "ASN"}
-                              </span>
-                              {p.pendidikan_terakhir && (
-                                <>
-                                  <span>•</span>
-                                  <span>
-                                    {p.pendidikan_terakhir}{" "}
-                                    {p.jurusan ? `(${p.jurusan})` : ""}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
+                      {/* Nama Pegawai (simpel, detail lengkap di modal Detail) */}
+                      <td className="py-3.5 pl-5 pr-4">
+                        <div className="font-semibold text-[#0f172a] group-hover:text-[#0a2540] transition-colors">
+                          {formatFullName(p)}
                         </div>
                       </td>
 
                       {/* NIP */}
-                      <td className="py-4 px-4 font-mono text-xs text-slate-600">
+                      <td className="py-3.5 px-4 font-mono text-xs text-slate-600">
                         <span>{p.nip}</span>
                       </td>
 
-                      {/* Pangkat & Golongan */}
-                      <td className="py-4 px-4 text-xs">
+                      {/* Pangkat */}
+                      <td className="py-3.5 px-4 text-xs">
                         <div className="font-medium text-slate-800">
                           {p.pangkat || "-"}
-                        </div>
-                        <div className="text-slate-400">
-                          {p.golongan_ruang ? `Gol. ${p.golongan_ruang}` : "-"}
                         </div>
                       </td>
 
                       {/* Jabatan */}
-                      <td className="py-4 px-4 text-xs">
+                      <td className="py-3.5 px-4 text-xs">
                         <div
                           className="font-medium text-slate-800 max-w-[220px] truncate"
                           title={p.jabatan}
                         >
                           {p.jabatan || "-"}
                         </div>
-                        <div className="text-slate-400 mt-0.5">
-                          {p.jenis_jabatan || "Struktural / Fungsional"}
-                        </div>
                       </td>
 
                       {/* Unit & Sub Unit Kerja */}
-                      <td className="py-4 px-4 text-xs">
+                      <td className="py-3.5 px-4 text-xs">
                         <div
                           className="font-medium text-slate-800 max-w-[220px] truncate"
                           title={p.unit_kerja}
@@ -1933,16 +1922,10 @@ function MasterPegawaiContent() {
                             ↳ {p.sub_unit_kerja}
                           </div>
                         )}
-                        <div
-                          className="text-slate-400 max-w-[220px] truncate text-[11px]"
-                          title={p.satuan_kerja}
-                        >
-                          {p.satuan_kerja || "Kementerian Perhubungan"}
-                        </div>
                       </td>
 
                       {/* Status & Peran */}
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex flex-col items-start gap-1">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -1960,8 +1943,8 @@ function MasterPegawaiContent() {
                         </div>
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-4 pr-6 pl-4 text-right">
+                      {/* Actions (simpel: Praktisi & Detail; ubah role & reset sandi tersedia di Detail) */}
+                      <td className="py-3.5 pr-6 pl-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -1974,28 +1957,6 @@ function MasterPegawaiContent() {
                             <Award className="size-3.5 text-emerald-700" />
                             <span className="hidden xl:inline">Praktisi</span>
                           </button>
-                          {isUserSuperAdmin && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => handleOpenSetRoleModal(p, e)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 active:bg-purple-200 text-purple-800 text-xs font-semibold border border-purple-200/80 transition-colors cursor-pointer"
-                                title="Atur Peran Sistem Pegawai (Admin Unit, Coach, Mentor, Konselor, Pegawai)"
-                              >
-                                <Crown className="size-3.5 text-purple-700" strokeWidth={2} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) =>
-                                  handleRequestResetPassword(p, e)
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 text-xs font-semibold border border-amber-200/80 transition-colors cursor-pointer"
-                                title="Reset Kata Sandi pegawai menjadi NIP untuk login"
-                              >
-                                <KeyRound className="size-3.5 text-amber-700" strokeWidth={2} />
-                              </button>
-                            </>
-                          )}
                           <button
                             type="button"
                             onClick={(e) => {

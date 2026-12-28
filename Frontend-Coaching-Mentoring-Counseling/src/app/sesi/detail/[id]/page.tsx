@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, use } from "react";
+import React, { useState, useEffect, useCallback, useMemo, use } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -1031,8 +1031,9 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
   // Yang dapat menambahkan jadwal pertemuan: Peserta terdaftar, Coach/Mentor/Consultant sesi ini, Moderator, atau Admin
   const canScheduleMeetings =
     isAdmin || isPractitioner || isParticipant || isSessionModerator;
-  // Yang dapat menandai sesi selesai: Admin, Coach/Mentor/Consultant sesi ini, atau Moderator sesi ini
-  const canFinishSession = isAdmin || isPractitioner || isSessionModerator;
+  // QC Row 20: Coachee/Peserta, Coach/Mentor/Consultant, Moderator sesi ini, atau Admin dapat menyelesaikan sesi
+  const canFinishSession =
+    isAdmin || isPractitioner || isParticipant || isSessionModerator;
 
   // STRICT: Hanya Verifikator (Atasan Langsung / Pejabat Penilai) yang ditetapkan pada sesi ini
   const isVerifikator = Boolean(
@@ -1042,8 +1043,19 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
       userNipClean === clientAtasanNipClean),
   );
 
-  // Batal sesi hanya bisa dilakukan oleh Verifikator
-  const canCancelSession = isVerifikator;
+  // QC Row 17: Verifikator hanya dapat menyetujui sesi apabila minimal 1 pertemuan/catatan sudah terisi
+  const hasCompletedMeetings = completedMeetings > 0;
+
+  // QC Row 19: Tombol "Lihat & Unduh Sertifikat" hanya tampil jika user login benar-benar memperoleh sertifikat (JP > 0)
+  const hasOwnCertificate = useMemo(() => {
+    if (!isSessionCompleted || sessionCertificates.length === 0) return false;
+    if (isAdmin) return true;
+    if (!userNipClean) return false;
+    return sessionCertificates.some(
+      (c) =>
+        normalizeNip(c.peserta_nip) === userNipClean && (c.jp_earned ?? 0) > 0,
+    );
+  }, [isSessionCompleted, sessionCertificates, isAdmin, userNipClean]);
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] font-sans flex flex-col selection:bg-[#0a2540] selection:text-white">
@@ -1053,14 +1065,6 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
       {/* 1. HERO HEADER (Judul di kiri, Aksi Sesi di kanan) */}
       <SesiDetailHero
         showActions={!loading && !error}
-        copiedToken={copiedToken}
-        onCopyToken={handleCopyToken}
-        onResendNotification={handleResendNotification}
-        onCancelSession={
-          canCancelSession
-            ? () => setVerifikatorDecisionModal("cancel")
-            : undefined
-        }
         onAcceptByPractitioner={
           isAwaitingPractitioner && isPractitioner
             ? () => setPractitionerVerifyModal("accept")
@@ -1080,7 +1084,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
             : undefined
         }
         onScheduleFinishSession={
-          session?.status === "confirmed" && canFinishSession
+          session?.status === "confirmed" &&
+          (isAdmin || isPractitioner || isSessionModerator)
             ? () => {
                 setFinishModalMode("schedule");
                 setShowFinishModal(true);
@@ -1088,7 +1093,10 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
             : undefined
         }
         onApproveSession={
-          !isAwaitingPractitioner && !isDeclinedByPractitioner && isVerifikator
+          !isAwaitingPractitioner &&
+          !isDeclinedByPractitioner &&
+          isVerifikator &&
+          hasCompletedMeetings
             ? () => setVerifikatorDecisionModal("approve")
             : undefined
         }
@@ -1116,8 +1124,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
         isCancelled={session?.status === "cancelled"}
         isPending={session?.status === "pending"}
         isCompleted={isSessionCompleted}
+        hasCertificate={hasOwnCertificate}
         isVerifikator={isVerifikator}
-        token={session?.token}
         practitionerRole={practitionerRole}
         verifikatorName={session?.atasan_nama || "Atasan Langsung"}
         category={sessionCategory}
@@ -1325,7 +1333,7 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                   status={session?.status || "confirmed"}
                   statusLabel={
                     session?.status === "awaiting_practitioner"
-                      ? "Menunggu Verifikasi"
+                      ? `Menunggu Konfirmasi ${practitionerRole}`
                       : session?.status === "declined"
                         ? "Ditolak"
                         : session?.status === "awaiting_participant_result"
@@ -1368,16 +1376,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
 
                   let cfg: StatusCardConfig;
                   if (st === "awaiting_practitioner") {
-                    cfg = {
-                      title: `Menunggu Konfirmasi ${practitionerRole}`,
-                      description: `Pengajuan sesi sedang menunggu konfirmasi kesediaan dari ${practitionerRole} (${practitionerName}) — diterima atau ditolak dengan catatan — sebelum sesi dapat dilaksanakan.`,
-                      wrapperClass:
-                        "bg-amber-50/85 border-amber-200 text-amber-950",
-                      iconBgClass: "bg-amber-500 text-white",
-                      noteBoxClass:
-                        "bg-white/80 border-amber-200 text-amber-900",
-                      Icon: Clock,
-                    };
+                    // QC Row 11: Hapus banner duplikat "Menunggu Konfirmasi Coach" karena sudah tampil pada badge status di atas
+                    return null;
                   } else if (st === "declined") {
                     cfg = {
                       title: `Sesi Ditolak oleh ${practitionerRole}`,
@@ -1627,8 +1627,8 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                   </section>
                 )}
 
-                {/* Ringkasan Verifikator, Pendamping & Token Pairing */}
-                <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Ringkasan Pendamping & Verifikator (QC Row 26: Token Pairing dihapus) */}
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="bg-white border border-[#e2e6eb] rounded-[10px] p-4 shadow-xs flex items-start gap-3">
                     <div
                       className="size-9 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0"
@@ -1700,26 +1700,6 @@ export default function SesiDetailDynamicPage({ params }: PageProps) {
                         NIP: {session?.atasan_nip || "-"}
                       </span>
                     </div>
-                  </div>
-
-                  <div className="bg-white border border-[#e2e6eb] rounded-[10px] p-4 shadow-xs flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex flex-col gap-1">
-                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#64748b]">
-                        Token Pairing Sesi
-                      </span>
-                      <span className="font-mono font-bold text-[15px] text-[#0a2540] tracking-[1.5px]">
-                        {session?.token || "-"}
-                      </span>
-                    </div>
-                    {session?.token && (
-                      <button
-                        type="button"
-                        onClick={handleCopyToken}
-                        className="h-8 px-3 rounded-lg bg-[#f8fafc] border border-[#e2e6eb] hover:bg-slate-100 text-xs font-semibold text-[#0a2540] cursor-pointer shrink-0"
-                      >
-                        {copiedToken ? "Tersalin ✓" : "Salin"}
-                      </button>
-                    )}
                   </div>
                 </section>
 

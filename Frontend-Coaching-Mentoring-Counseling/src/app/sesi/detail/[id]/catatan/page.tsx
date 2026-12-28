@@ -235,17 +235,16 @@ function SessionCatatanPageContent() {
     return st === "confirmed" || st === "rejected";
   }, [session]);
 
-  const canEditForParticipant = (pesertaNip: string): boolean => {
+  const canEditForParticipant = (_pesertaNip: string): boolean => {
     if (isAdmin) return true;
     if (!isSessionEditable) return false;
-    if (isPractitioner || isSessionModerator) return true;
-    return Boolean(currentNipNorm) && normalizeNip(pesertaNip) === currentNipNorm;
+    return isPractitioner || isSessionModerator;
   };
 
-  const canDeleteForParticipant = (pesertaNip: string): boolean => {
+  const canDeleteForParticipant = (_pesertaNip: string): boolean => {
     if (isAdmin) return true;
     if (!isSessionEditable) return false;
-    return Boolean(currentNipNorm) && normalizeNip(pesertaNip) === currentNipNorm;
+    return isPractitioner || isSessionModerator;
   };
 
   const filteredParticipants = useMemo(() => {
@@ -654,14 +653,14 @@ function SessionCatatanPageContent() {
 
                           const step2Fields = [
                             {
-                              label: "Identifikasi Kebutuhan / Permasalahan",
-                              value: note?.identifikasi_kebutuhan,
-                              full: true,
-                            },
-                            {
                               label:
                                 "Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan",
                               value: note?.area_pengembangan,
+                              full: true,
+                            },
+                            {
+                              label: "Identifikasi Kebutuhan / Permasalahan",
+                              value: note?.identifikasi_kebutuhan,
                               full: true,
                             },
                             {
@@ -952,24 +951,44 @@ function SessionCatatanPageContent() {
                                                 const href = f.url
                                                   ? resolveBackendFileUrl(f.url)
                                                   : "";
+                                                const isVideoFile =
+                                                  /\.(mp4|webm|mov)(\?.*)?$/i.test(
+                                                    f.url || f.name,
+                                                  );
                                                 return href ? (
-                                                  <a
-                                                    key={`img-${idx}`}
-                                                    href={href}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="group block w-36 rounded-[8px] overflow-hidden border border-slate-200 bg-white hover:border-blue-300 transition-colors"
-                                                  >
-                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img
-                                                      src={href}
-                                                      alt={f.name}
-                                                      className="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-200"
-                                                    />
-                                                    <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
-                                                      {f.name}
+                                                  isVideoFile ? (
+                                                    <div
+                                                      key={`vid-${idx}`}
+                                                      className="w-56 rounded-[8px] overflow-hidden border border-slate-200 bg-white"
+                                                    >
+                                                      <video
+                                                        src={href}
+                                                        controls
+                                                        className="w-full h-32 object-cover bg-black"
+                                                      />
+                                                      <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
+                                                        {f.name}
+                                                      </div>
                                                     </div>
-                                                  </a>
+                                                  ) : (
+                                                    <a
+                                                      key={`img-${idx}`}
+                                                      href={href}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="group block w-36 rounded-[8px] overflow-hidden border border-slate-200 bg-white hover:border-blue-300 transition-colors"
+                                                    >
+                                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                      <img
+                                                        src={href}
+                                                        alt={f.name}
+                                                        className="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-200"
+                                                      />
+                                                      <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
+                                                        {f.name}
+                                                      </div>
+                                                    </a>
+                                                  )
                                                 ) : (
                                                   <span
                                                     key={`img-${idx}`}
@@ -1011,74 +1030,131 @@ function SessionCatatanPageContent() {
                   ))
                 )}
 
-                {visibleParticipants.some(
+                {(visibleParticipants.some(
                   (p) =>
                     p.hasil_coaching ||
                     p.hasil_tindak_lanjut ||
                     p.hasil_dampak_kinerja,
-                ) && (
+                ) ||
+                  Boolean(
+                    session?.hasil_coaching ||
+                      session?.hasil_tindak_lanjut ||
+                      session?.hasil_dampak_kinerja,
+                  )) && (
                   <div className="bg-white border border-emerald-200 rounded-[12px] p-5 space-y-3 shadow-2xs break-inside-avoid">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                      Hasil {sessionTypeLabel} Peserta
+                      Hasil {sessionTypeLabel}
                     </h2>
-                    <div className="space-y-3">
-                      {visibleParticipants
-                        .filter(
-                          (p) =>
-                            p.hasil_coaching ||
-                            p.hasil_tindak_lanjut ||
-                            p.hasil_dampak_kinerja,
-                        )
-                        .map((p) => (
-                          <div
-                            key={`hasil-${p.id || p.nip}`}
-                            className="p-3.5 rounded-[10px] bg-emerald-50/40 border border-emerald-200/70 space-y-2"
-                          >
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-[#0f172a]">
-                                {p.nama} ({p.nip})
-                              </span>
-                              {p.hasil_submitted_at && (
-                                <span className="text-[11px] text-slate-500">
-                                  {formatDateTime(p.hasil_submitted_at)}
+                    {visibleParticipants.some(
+                      (p) =>
+                        p.hasil_coaching ||
+                        p.hasil_tindak_lanjut ||
+                        p.hasil_dampak_kinerja,
+                    ) ? (
+                      <div className="space-y-3">
+                        {visibleParticipants
+                          .filter(
+                            (p) =>
+                              p.hasil_coaching ||
+                              p.hasil_tindak_lanjut ||
+                              p.hasil_dampak_kinerja,
+                          )
+                          .map((p) => (
+                            <div
+                              key={`hasil-${p.id || p.nip}`}
+                              className="p-3.5 rounded-[10px] bg-emerald-50/40 border border-emerald-200/70 space-y-2"
+                            >
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-[#0f172a]">
+                                  {p.nama} ({p.nip})
                                 </span>
-                              )}
+                                {p.hasil_submitted_at && (
+                                  <span className="text-[11px] text-slate-500">
+                                    {formatDateTime(p.hasil_submitted_at)}
+                                  </span>
+                                )}
+                              </div>
+                              <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                {p.hasil_coaching && (
+                                  <div>
+                                    <dt className="text-[11px] text-slate-500">
+                                      Hasil {sessionTypeLabel}
+                                    </dt>
+                                    <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                      {p.hasil_coaching}
+                                    </dd>
+                                  </div>
+                                )}
+                                {p.hasil_tindak_lanjut && (
+                                  <div>
+                                    <dt className="text-[11px] text-slate-500">
+                                      Tindak Lanjut
+                                    </dt>
+                                    <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                      {p.hasil_tindak_lanjut}
+                                    </dd>
+                                  </div>
+                                )}
+                                {p.hasil_dampak_kinerja && (
+                                  <div>
+                                    <dt className="text-[11px] text-slate-500">
+                                      Dampak Kinerja
+                                    </dt>
+                                    <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                      {p.hasil_dampak_kinerja}
+                                    </dd>
+                                  </div>
+                                )}
+                              </dl>
                             </div>
-                            <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                              {p.hasil_coaching && (
-                                <div>
-                                  <dt className="text-[11px] text-slate-500">
-                                    Hasil {sessionTypeLabel}
-                                  </dt>
-                                  <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
-                                    {p.hasil_coaching}
-                                  </dd>
-                                </div>
-                              )}
-                              {p.hasil_tindak_lanjut && (
-                                <div>
-                                  <dt className="text-[11px] text-slate-500">
-                                    Tindak Lanjut
-                                  </dt>
-                                  <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
-                                    {p.hasil_tindak_lanjut}
-                                  </dd>
-                                </div>
-                              )}
-                              {p.hasil_dampak_kinerja && (
-                                <div>
-                                  <dt className="text-[11px] text-slate-500">
-                                    Dampak Kinerja
-                                  </dt>
-                                  <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
-                                    {p.hasil_dampak_kinerja}
-                                  </dd>
-                                </div>
-                              )}
-                            </dl>
-                          </div>
-                        ))}
-                    </div>
+                          ))}
+                      </div>
+                    ) : (
+                      <div className="p-3.5 rounded-[10px] bg-emerald-50/40 border border-emerald-200/70 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-[#0f172a]">
+                            {session?.hasil_submitted_by || "Ringkasan Sesi"}
+                          </span>
+                          {session?.hasil_submitted_at && (
+                            <span className="text-[11px] text-slate-500">
+                              {formatDateTime(session.hasil_submitted_at)}
+                            </span>
+                          )}
+                        </div>
+                        <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          {session?.hasil_coaching && (
+                            <div>
+                              <dt className="text-[11px] text-slate-500">
+                                Hasil {sessionTypeLabel}
+                              </dt>
+                              <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                {session.hasil_coaching}
+                              </dd>
+                            </div>
+                          )}
+                          {session?.hasil_tindak_lanjut && (
+                            <div>
+                              <dt className="text-[11px] text-slate-500">
+                                Tindak Lanjut
+                              </dt>
+                              <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                {session.hasil_tindak_lanjut}
+                              </dd>
+                            </div>
+                          )}
+                          {session?.hasil_dampak_kinerja && (
+                            <div>
+                              <dt className="text-[11px] text-slate-500">
+                                Dampak Kinerja
+                              </dt>
+                              <dd className="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">
+                                {session.hasil_dampak_kinerja}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

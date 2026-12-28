@@ -1457,6 +1457,7 @@ func (u *sessionUsecase) UpdateStatus(ctx context.Context, sessionID uuid.UUID, 
 
 		isPractitioner := isUserSessionPractitioner(session, currentUserID, userNIP)
 		isModerator := isUserSessionModerator(session, currentUserID, userNIP, userEmail)
+		isParticipant := isUserSessionParticipant(session, currentUserID, userNIP, userEmail)
 
 		isAtasan := (userNIP != "" && sessionAtasanNIP != "" && sessionAtasanNIP == userNIP) ||
 			(userNIP != "" && clientAtasanNIP != "" && clientAtasanNIP == userNIP)
@@ -1469,14 +1470,16 @@ func (u *sessionUsecase) UpdateStatus(ctx context.Context, sessionID uuid.UUID, 
 			}
 			actorRoleOverride = pRoleLabel
 		case sessiondomain.StatusAwaitingParticipantResult, sessiondomain.StatusPending:
-			// Coach / Mentor / Consultant, Moderator sesi ini, atau Admin yang dapat menandai sesi selesai
-			if !isPractitioner && !isModerator {
-				return fmt.Errorf("%w: hanya Coach / Mentor / Consultant, Moderator sesi ini, atau Admin yang dapat menandai sesi selesai", sharederrors.ErrForbidden)
+			// Peserta (Coachee/Mentee/Klien), Coach / Mentor / Consultant, Moderator sesi ini, atau Admin dapat menyelesaikan sesi
+			if !isPractitioner && !isModerator && !isParticipant {
+				return fmt.Errorf("%w: hanya Peserta, Coach / Mentor / Consultant, Moderator sesi ini, atau Admin yang dapat menandai sesi selesai", sharederrors.ErrForbidden)
 			}
 			if isPractitioner {
 				actorRoleOverride = pRoleLabel
 			} else if isModerator {
 				actorRoleOverride = "Moderator Sesi"
+			} else if isParticipant {
+				actorRoleOverride = "Peserta"
 			}
 		case sessiondomain.StatusCompleted, sessiondomain.StatusRejected:
 			// Verifikator (Atasan Langsung) atau Admin dapat menyetujui lebih awal maupun setelah ditandai selesai, atau mengembalikan untuk revisi
@@ -1507,6 +1510,26 @@ func (u *sessionUsecase) UpdateStatus(ctx context.Context, sessionID uuid.UUID, 
 			if !isPractitioner && !isAtasan {
 				return sharederrors.ErrForbidden
 			}
+		}
+	}
+
+	// QC Row 17: Verifikator tidak boleh menyetujui sesi jika belum ada pertemuan & catatan yang terisi (0/0)
+	if input.Status == sessiondomain.StatusCompleted {
+		completedMeetingsCount := 0
+		for _, p := range session.PertemuanList {
+			if len(p.CatatanList) > 0 || strings.EqualFold(strings.TrimSpace(p.Status), "completed") {
+				completedMeetingsCount++
+			}
+		}
+		if completedMeetingsCount == 0 {
+			for _, m := range session.Meetings {
+				if strings.EqualFold(strings.TrimSpace(m.Status), "completed") || strings.EqualFold(strings.TrimSpace(m.Status), "lengkap") {
+					completedMeetingsCount++
+				}
+			}
+		}
+		if completedMeetingsCount == 0 {
+			return fmt.Errorf("%w: sesi belum dapat disetujui karena belum ada pertemuan atau catatan yang diisi", sharederrors.ErrBadRequest)
 		}
 	}
 
@@ -1747,9 +1770,9 @@ func (u *sessionUsecase) SubmitHasilCoaching(ctx context.Context, sessionID uuid
 	session.HasilSubmittedBy = targetName
 	session.HasilSubmittedNIP = targetNIP
 
-	// Jika sesi menunggu hasil peserta atau sedang revisi, otomatis teruskan ke Verifikator (status -> pending)
+	// Jika sesi berlangsung, menunggu hasil peserta, atau sedang revisi, otomatis teruskan ke Verifikator (status -> pending)
 	forwardedToVerifikator := false
-	if session.Status == sessiondomain.StatusAwaitingParticipantResult || session.Status == sessiondomain.StatusRejected {
+	if session.Status == sessiondomain.StatusConfirmed || session.Status == sessiondomain.StatusAwaitingParticipantResult || session.Status == sessiondomain.StatusRejected {
 		session.Status = sessiondomain.StatusPending
 		forwardedToVerifikator = true
 	}
@@ -2506,44 +2529,8 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 				idCopy := matchedPeserta.ID
 				resolvedPesertaID = &idCopy
 			}
-		} else if matchedPeserta != nil {
-			resolvedNIP = strings.TrimSpace(matchedPeserta.NIP)
-			if resolvedNIP == "" {
-				resolvedNIP = authNIP
-			}
-			resolvedNama = strings.TrimSpace(matchedPeserta.Nama)
-			if resolvedNama == "" {
-				resolvedNama = strings.TrimSpace(currentUser.FullName)
-			}
-			idCopy := matchedPeserta.ID
-			resolvedPesertaID = &idCopy
-
-			// Tolak jika peserta biasa mencoba mengisi atau menimpa laporan milik peserta lain (NIP berbeda)
-			requestedNIP := strings.TrimSpace(input.NIP)
-			if requestedNIP != "" && resolvedNIP != "" && !strings.EqualFold(requestedNIP, resolvedNIP) {
-				return nil, fmt.Errorf("%w: setiap peserta tidak dapat mengisi laporan pertemuan milik orang lain", sharederrors.ErrForbidden)
-			}
-		} else if len(session.PesertaList) == 0 {
-			isClient := session.ClientID == currentUserID ||
-				(session.Client != nil && authNIP != "" && strings.EqualFold(strings.TrimSpace(session.Client.NIP), authNIP))
-			if !isClient {
-				return nil, fmt.Errorf("%w: hanya peserta terdaftar, %s, atau Moderator pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
-			}
-			resolvedNIP = authNIP
-			if resolvedNIP == "" && session.Client != nil {
-				resolvedNIP = strings.TrimSpace(session.Client.NIP)
-			}
-			resolvedNama = strings.TrimSpace(currentUser.FullName)
-			if resolvedNama == "" && session.Client != nil {
-				resolvedNama = strings.TrimSpace(session.Client.FullName)
-			}
-
-			requestedNIP := strings.TrimSpace(input.NIP)
-			if requestedNIP != "" && resolvedNIP != "" && !strings.EqualFold(requestedNIP, resolvedNIP) {
-				return nil, fmt.Errorf("%w: setiap peserta tidak dapat mengisi laporan pertemuan milik orang lain", sharederrors.ErrForbidden)
-			}
 		} else {
-			return nil, fmt.Errorf("%w: hanya peserta terdaftar, %s, atau Moderator pada sesi ini yang dapat mengisi catatan pertemuan", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
+			return nil, fmt.Errorf("%w: catatan pertemuan hanya dapat diisi oleh %s, Moderator sesi, atau Admin", sharederrors.ErrForbidden, practitionerRoleLabel(session.Type))
 		}
 	}
 
@@ -2626,12 +2613,18 @@ func (u *sessionUsecase) SaveCatatanPertemuan(ctx context.Context, sessionID uui
 		status = "completed"
 	}
 
+	durasiMenit := input.DurasiMenit
+	if durasiMenit <= 0 {
+		durasiMenit = 120
+	}
+
 	catatan := &sessiondomain.SessionPertemuanPesertaCatatan{
 		ID:                    uuid.New(),
 		SessionID:             sessionID,
 		SessionPertemuanID:    targetPertemuan.ID,
 		NIP:                   input.NIP,
 		Nama:                  input.Nama,
+		DurasiMenit:           durasiMenit,
 		Tujuan:                input.Tujuan,
 		IdentifikasiKebutuhan: input.IdentifikasiKebutuhan,
 		AreaPengembangan:      input.AreaPengembangan,

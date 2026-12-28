@@ -98,6 +98,7 @@ export interface ApiSessionPertemuanPesertaCatatan {
   session_peserta_id?: string;
   nip: string;
   nama: string;
+  durasi_menit?: number;
   tujuan?: string;
   identifikasi_kebutuhan?: string;
   area_pengembangan?: string;
@@ -375,6 +376,7 @@ export interface CatatPertemuanPesertaInput {
   nama: string;
   tanggal?: string;
   waktu?: string;
+  durasi_menit?: number;
   moda?: string;
   lokasi?: string;
   tujuan?: string;
@@ -894,8 +896,19 @@ export async function uploadCatatanFile(
   file: File,
   kind: "action_learning" | "bukti_foto",
 ): Promise<UploadedCatatanAttachment> {
+  const isVideo =
+    file.type.startsWith("video/") ||
+    /\.(mp4|webm|mov)$/i.test(file.name);
+
+  if (isVideo && file.size > 25 * 1024 * 1024) {
+    throw new Error("Ukuran file video maksimal 25 MB.");
+  }
+  if (!isVideo && file.size > 10 * 1024 * 1024) {
+    throw new Error("Ukuran file maksimal 10 MB.");
+  }
+
   const optimizedFile =
-    kind === "bukti_foto"
+    kind === "bukti_foto" && !isVideo
       ? await convertImageToWebp(file, {
           maxWidth: 1600,
           maxHeight: 1600,

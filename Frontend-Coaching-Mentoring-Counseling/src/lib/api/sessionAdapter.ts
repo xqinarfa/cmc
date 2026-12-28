@@ -258,6 +258,8 @@ export function mapApiSessionToSessionItem(s: ApiSession): SessionItem {
     rawStatus: s.status,
     practitionerId: s.practitioner_id || s.practitioner?.id,
     practitionerNip: s.practitioner?.nip?.trim() || undefined,
+    atasanNip: s.atasan_nip?.trim() || s.client?.atasan_langsung_nip?.trim() || undefined,
+    atasanName: s.atasan_nama?.trim() || s.client?.atasan_langsung_nama?.trim() || undefined,
     practitionerDecision: s.practitioner_decision,
     practitionerNote: s.practitioner_note,
     practitionerDecidedBy: s.practitioner_decided_by,

@@ -36,7 +36,21 @@ export default function Step2Pembahasan({
       transition={{ duration: 0.28, ease: "easeOut" }}
       className="flex flex-col gap-[15px]"
     >
-      {/* Field 1: Identifikasi Kebutuhan / Permasalahan * (Figma Node 841:577) */}
+      {/* Field 1: Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan */}
+      <div className="flex flex-col gap-[6px] pb-[5px]">
+        <label className="text-[12.5px] font-semibold text-[#334155]">
+          Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan
+        </label>
+        <textarea
+          rows={3}
+          value={areaPengembangan}
+          onChange={(e) => onAreaPengembanganChange(e.target.value)}
+          placeholder="Bagian mana dari pekerjaan Anda yang perlu dikembangkan? (opsional)"
+          className="w-full min-h-[96px] px-3 py-2.5 bg-white rounded-[6px] border border-[#e2e6eb] text-[13.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] outline-none transition-colors resize-none leading-relaxed"
+        />
+      </div>
+
+      {/* Field 2: Identifikasi Kebutuhan / Permasalahan * */}
       <div className="flex flex-col gap-[6px] pb-[5px]">
         <label className="text-[12.5px] font-semibold text-[#334155] flex items-center gap-1">
           <span>Identifikasi Kebutuhan / Permasalahan</span>
@@ -48,20 +62,6 @@ export default function Step2Pembahasan({
           value={identifikasiKebutuhan}
           onChange={(e) => onIdentifikasiKebutuhanChange(e.target.value)}
           placeholder="Apa masalah atau kebutuhan yang dihadapi? Bagaimana dampaknya terhadap pekerjaan?"
-          className="w-full min-h-[96px] px-3 py-2.5 bg-white rounded-[6px] border border-[#e2e6eb] text-[13.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] outline-none transition-colors resize-none leading-relaxed"
-        />
-      </div>
-
-      {/* Field 2: Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan (Figma Node 841:584) */}
-      <div className="flex flex-col gap-[6px] pb-[5px]">
-        <label className="text-[12.5px] font-semibold text-[#334155]">
-          Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan
-        </label>
-        <textarea
-          rows={3}
-          value={areaPengembangan}
-          onChange={(e) => onAreaPengembanganChange(e.target.value)}
-          placeholder="Bagian mana dari pekerjaan Anda yang perlu dikembangkan? (opsional)"
           className="w-full min-h-[96px] px-3 py-2.5 bg-white rounded-[6px] border border-[#e2e6eb] text-[13.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] outline-none transition-colors resize-none leading-relaxed"
         />
       </div>

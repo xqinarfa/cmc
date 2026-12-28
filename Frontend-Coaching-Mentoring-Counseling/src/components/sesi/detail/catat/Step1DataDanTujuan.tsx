@@ -7,6 +7,8 @@ interface Step1DataDanTujuanProps {
   onTanggalChange: (val: string) => void;
   waktu: string;
   onWaktuChange: (val: string) => void;
+  durasiMenit: number;
+  onDurasiMenitChange: (val: number) => void;
   moda: "Luring" | "Daring" | "Hybrid";
   onModaChange: (val: "Luring" | "Daring" | "Hybrid") => void;
   lokasi: string;
@@ -21,6 +23,8 @@ export default function Step1DataDanTujuan({
   onTanggalChange,
   waktu,
   onWaktuChange,
+  durasiMenit,
+  onDurasiMenitChange,
   moda,
   onModaChange,
   lokasi,
@@ -38,8 +42,8 @@ export default function Step1DataDanTujuan({
       transition={{ duration: 0.28, ease: "easeOut" }}
       className="flex flex-col gap-4"
     >
-      {/* Grid: Tanggal & Waktu (Figma Node 840:371) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Grid: Tanggal, Waktu & Durasi */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Tanggal Pertemuan */}
         <div className="flex flex-col gap-1.5">
           <label className="text-[12.5px] font-semibold text-[#334155] flex items-center gap-1">
@@ -71,6 +75,28 @@ export default function Step1DataDanTujuan({
               onChange={(e) => onWaktuChange(e.target.value)}
               className="w-full h-[40px] px-3 py-2 bg-white rounded-[6px] border border-[#e2e6eb] text-[13.5px] text-[#0f172a] focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] outline-none transition-colors"
             />
+          </div>
+        </div>
+
+        {/* Durasi Pertemuan */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[12.5px] font-semibold text-[#334155] flex items-center gap-1">
+            <span>Durasi</span>
+            <span className="text-[#b42318]">*</span>
+          </label>
+          <div className="relative">
+            <select
+              value={durasiMenit}
+              onChange={(e) => onDurasiMenitChange(Number(e.target.value) || 120)}
+              className="w-full h-[40px] px-3 py-2 bg-white rounded-[6px] border border-[#e2e6eb] text-[13.5px] text-[#0f172a] focus:border-[#0a2540] focus:ring-1 focus:ring-[#0a2540] outline-none transition-colors"
+            >
+              <option value={45}>45 Menit (1 JP)</option>
+              <option value={60}>60 Menit (1 Jam)</option>
+              <option value={90}>90 Menit (1,5 Jam)</option>
+              <option value={120}>120 Menit (2 JP / 2 Jam)</option>
+              <option value={150}>150 Menit (2,5 Jam)</option>
+              <option value={180}>180 Menit (3 Jam)</option>
+            </select>
           </div>
         </div>
       </div>

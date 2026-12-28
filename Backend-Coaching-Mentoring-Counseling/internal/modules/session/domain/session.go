@@ -96,6 +96,7 @@ type SessionPertemuanPesertaCatatan struct {
 	SessionPesertaID      *uuid.UUID `json:"session_peserta_id,omitempty" gorm:"column:session_peserta_id;type:uuid;index"`
 	NIP                   string     `json:"nip" gorm:"column:nip;type:varchar(50);not null;index"`
 	Nama                  string     `json:"nama" gorm:"column:nama;type:varchar(255);not null"`
+	DurasiMenit           int        `json:"durasi_menit,omitempty" gorm:"column:durasi_menit;default:120"`
 	Tujuan                string     `json:"tujuan,omitempty" gorm:"column:tujuan;type:text"`
 	IdentifikasiKebutuhan string     `json:"identifikasi_kebutuhan,omitempty" gorm:"column:identifikasi_kebutuhan;type:text"`
 	AreaPengembangan      string     `json:"area_pengembangan,omitempty" gorm:"column:area_pengembangan;type:text"`
@@ -514,6 +515,7 @@ type CatatPertemuanPesertaInput struct {
 	Nama                  string    `json:"nama" validate:"required"`
 	Tanggal               string    `json:"tanggal,omitempty"`
 	Waktu                 string    `json:"waktu,omitempty"`
+	DurasiMenit           int       `json:"durasi_menit,omitempty"`
 	Moda                  string    `json:"moda,omitempty"`
 	Lokasi                string    `json:"lokasi,omitempty"`
 	Tujuan                string    `json:"tujuan,omitempty"`

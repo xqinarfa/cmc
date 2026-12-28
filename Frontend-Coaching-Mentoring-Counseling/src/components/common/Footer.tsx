@@ -63,28 +63,12 @@ export default function Footer() {
                   href="/tentang"
                   className="hover:text-white transition-colors"
                 >
-                  Tentang CMC
+                  FAQ
                 </Link>
               </li>
               <li>
                 <Link
-                  href="#repositori"
-                  className="hover:text-white transition-colors"
-                >
-                  Modul Repositori
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="#forum"
-                  className="hover:text-white transition-colors"
-                >
-                  Forum Diskusi
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="#panduan"
+                  href="/bantuan"
                   className="hover:text-white transition-colors"
                 >
                   Panduan Pengguna

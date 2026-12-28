@@ -1053,28 +1053,25 @@ export default function Step2Pendamping({
             </div>
           </div>
 
-          {/* BODY DATA DIRI */}
-          <div className="p-[22px] grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Nama */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
-                Nama Lengkap &amp; Gelar
-              </label>
-              <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] px-[12px] py-[9px] flex items-center justify-between gap-2.5">
-                <span className="text-[13.5px] text-[#334155] font-semibold leading-[20.25px]">
+          {/* BODY DATA DIRI (Format 1 card konsisten seperti Verifikator) */}
+          <div className="p-[22px]">
+            <div className="p-3.5 rounded-[8px] border border-[#eef1f5] bg-[#f7f9fb] flex items-center gap-3.5">
+              <div className="size-10 rounded-full bg-[#0a2540] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                {displayName.trim().charAt(0).toUpperCase() || "P"}
+              </div>
+              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span className="text-[13.5px] font-bold text-[#0f172a] leading-snug truncate">
                   {displayName}
                 </span>
-              </div>
-            </div>
-
-            {/* NIP */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12.5px] font-semibold text-[#334155] leading-[18.75px]">
-                NIP
-              </label>
-              <div className="bg-[#f7f9fb] border border-[#eef1f5] rounded-[6px] px-[12px] py-[9px] flex items-center justify-between gap-2.5">
-                <span className="text-[13.5px] text-[#334155] font-normal leading-[20.25px] font-mono">
-                  {displayNip}
+                {(activeUser.jabatan || effectiveUnitNama) && (
+                  <span className="text-[12px] text-[#64748b] truncate">
+                    {[activeUser.jabatan, effectiveUnitNama]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
+                <span className="text-[11.5px] text-[#64748b] font-mono">
+                  NIP: {displayNip}
                 </span>
               </div>
             </div>

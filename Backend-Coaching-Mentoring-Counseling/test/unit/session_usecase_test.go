@@ -368,30 +368,24 @@ func TestSessionUsecase_SaveCatatanPertemuan_AllowedForParticipantAndForbiddenFo
 		},
 	}
 
-	// 1. Peserta terdaftar pada sesi ini DAPAT mengisi form pertemuan miliknya sendiri
+	// 1. Peserta biasa (bukan Moderator) TIDAK dapat mengisi catatan pertemuan (QC Row 12 -> ErrForbidden)
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockUserRepo.EXPECT().FindByID(ctx, pesertaID).Return(&userdomain.User{
 		ID:       pesertaID,
 		NIP:      "199403302025052001",
 		FullName: "Peserta A",
 	}, nil)
-	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
-	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID, gomock.Any()).Return(0, nil).AnyTimes()
-	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).Return(nil)
-	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
-	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
 
-	catatan, err := usecase.SaveCatatanPertemuan(ctx, sessionID, pesertaID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
+	_, err := usecase.SaveCatatanPertemuan(ctx, sessionID, pesertaID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
 		PertemuanKe: 1,
 		NIP:         "199403302025052001",
 		Nama:        "Peserta A",
-		Pembahasan:  "Peserta mencatat hasil pertemuan 1",
+		Pembahasan:  "Peserta mencoba mencatat hasil pertemuan 1",
 	})
-	require.NoError(t, err)
-	require.NotNil(t, catatan)
-	assert.Equal(t, "199403302025052001", catatan.NIP)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, sharederrors.ErrForbidden)
 
-	// 2. Coach/Practitioner sesi ini JUGA dapat melengkapi catatan pertemuan peserta (sesuai aturan terbaru)
+	// 2. Coach/Practitioner sesi ini DAPAT mengisi dan melengkapi catatan pertemuan peserta (QC Row 12)
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
 		ID:       coachID,
@@ -399,8 +393,10 @@ func TestSessionUsecase_SaveCatatanPertemuan_AllowedForParticipantAndForbiddenFo
 		FullName: "Coach Budi",
 	}, nil)
 	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().SumCommittedMonthlyJPByNIP(ctx, gomock.Any(), gomock.Any(), sessionID, gomock.Any()).Return(0, nil).AnyTimes()
 	mockSessionRepo.EXPECT().SaveCatatanPertemuan(ctx, gomock.Any()).Return(nil)
 	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
 
 	coachCatatan, err := usecase.SaveCatatanPertemuan(ctx, sessionID, coachID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
 		PertemuanKe: 1,
@@ -488,7 +484,7 @@ func TestSessionUsecase_SaveCatatanPertemuan_SuccessForOwnParticipant(t *testing
 		ID:     sessionID,
 		Status: sessiondomain.StatusConfirmed,
 		PesertaList: []sessiondomain.SessionPeserta{
-			{ID: pesertaARecordID, UserID: &pesertaAUserID, NIP: "199001012015031001", Nama: "Peserta A"},
+			{ID: pesertaARecordID, UserID: &pesertaAUserID, NIP: "199001012015031001", Nama: "Peserta A", IsModerator: true},
 		},
 		PertemuanList: []sessiondomain.SessionPertemuan{
 			{ID: pertemuanID, SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "draft"},
@@ -540,7 +536,7 @@ func TestSessionUsecase_SaveCatatanPertemuan_RequiresExistingMeeting(t *testing.
 		ID:     sessionID,
 		Status: sessiondomain.StatusConfirmed,
 		PesertaList: []sessiondomain.SessionPeserta{
-			{ID: uuid.New(), UserID: &pesertaAUserID, NIP: "199001012015031001", Nama: "Peserta A"},
+			{ID: uuid.New(), UserID: &pesertaAUserID, NIP: "199001012015031001", Nama: "Peserta A", IsModerator: true},
 		},
 		PertemuanList: []sessiondomain.SessionPertemuan{}, // belum ada pertemuan
 	}
@@ -807,15 +803,17 @@ func TestSessionUsecase_UpdateStatus_ModeratorCanSubmitToVerifikator(t *testing.
 		},
 	}
 
-	// 1. Peserta biasa mencoba menandai sesi selesai (pending ke verifikator) -> Forbidden
+	// 1. Peserta terdaftar (Coachee) kini DAPAT menandai sesi selesai (QC Row 20)
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
 	mockUserRepo.EXPECT().FindByID(ctx, regularPesertaID).Return(&userdomain.User{ID: regularPesertaID, NIP: "199202022016032002"}, nil)
+	mockSessionRepo.EXPECT().UpdateStatus(ctx, sessionID, sessiondomain.StatusPending, "Mencoba menyelesaikan sesi").Return(nil)
+	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil).AnyTimes()
+	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
 	err := usecase.UpdateStatus(ctx, sessionID, regularPesertaID, userdomain.RolePegawai, sessiondomain.UpdateSessionStatusInput{
 		Status: sessiondomain.StatusPending,
 		Notes:  "Mencoba menyelesaikan sesi",
 	})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, sharederrors.ErrForbidden)
+	require.NoError(t, err)
 
 	// 2. Moderator sesi ini menandai sesi selesai (pending ke verifikator) -> Berhasil
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
@@ -852,6 +850,9 @@ func TestSessionUsecase_UpdateStatus_VerifikatorEarlyApprovalAndCancelGuards(t *
 		Status:         sessiondomain.StatusConfirmed, // belum ditandai selesai (pending)
 		PesertaList: []sessiondomain.SessionPeserta{
 			{ID: uuid.New(), UserID: &pesertaID, NIP: "199001012015031001", Nama: "Peserta", IsModerator: true},
+		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
 		},
 	}
 
@@ -1011,6 +1012,9 @@ func TestSessionUsecase_ActivityLogs_RecordedAndListed(t *testing.T) {
 		AtasanNama:     "Dr. Verifikator",
 		Status:         sessiondomain.StatusConfirmed,
 		Title:          "Coaching Kinerja",
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
+		},
 	}
 
 	var recorded []*sessiondomain.SessionActivityLog
@@ -1377,6 +1381,9 @@ func TestSessionUsecase_UniqueParticipantCertificates_GeneratedAndVerified(t *te
 		PesertaList: []sessiondomain.SessionPeserta{
 			{ID: uuid.New(), UserID: &p1ID, NIP: "199001012015031001", Nama: "Peserta Satu", CurrentJP: 4},
 			{ID: uuid.New(), UserID: &p2ID, NIP: "199202022016032002", Nama: "Peserta Dua", CurrentJP: 4},
+		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
 		},
 	}
 
@@ -2183,6 +2190,10 @@ func TestSessionUsecase_MonthlyCertificateJPCap_Max4JPPerPersonAcrossSessions(t 
 			// Peserta C: sudah penuh 4 JP bulan ini di sesi lain -> 0 JP tersisa, tidak terbit sertifikat tambahan
 			{ID: uuid.New(), UserID: &pCID, NIP: "199303032017033003", Nama: "Peserta C", CurrentJP: 4},
 		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 2, Title: "Pertemuan 2", Status: "completed"},
+		},
 	}
 
 	var generated []*sessiondomain.SessionCertificate
@@ -2294,6 +2305,10 @@ func TestSessionUsecase_Certificates_IssuedForBothPesertaAndPractitioner(t *test
 		PesertaList: []sessiondomain.SessionPeserta{
 			{ID: uuid.New(), UserID: &pesertaID, NIP: "199001012015031001", Nama: "Andi Peserta", CurrentJP: 4},
 		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 2, Title: "Pertemuan 2", Status: "completed"},
+		},
 	}
 
 	var generated []*sessiondomain.SessionCertificate
@@ -2362,10 +2377,10 @@ func TestSessionUsecase_EmployeeMonthlyQuotaCrossSession_ZeroJPWhenFull(t *testi
 		},
 	}
 
-	// 1. Peserta sudah memiliki 4 JP disetujui di bulan 2026-12 dari sesi lain -> SaveCatatanPertemuan tetap tersimpan dengan JPCollected = 0
+	// 1. Peserta sudah memiliki 4 JP disetujui di bulan 2026-12 dari sesi lain -> Coach mengisi catatan tetap tersimpan dengan JPCollected = 0
 	mockSessionRepo.EXPECT().FindByID(ctx, sessionID).Return(session, nil)
-	mockUserRepo.EXPECT().FindByID(ctx, pesertaID).Return(&userdomain.User{
-		ID: pesertaID, NIP: pesertaNIP, FullName: "Andi Peserta", Role: userdomain.RolePegawai,
+	mockUserRepo.EXPECT().FindByID(ctx, coachID).Return(&userdomain.User{
+		ID: coachID, NIP: "198001012005011001", FullName: "Coach Budi", Role: userdomain.RolePegawai,
 	}, nil)
 	mockSessionRepo.EXPECT().FindPertemuanByID(ctx, sessionID, pertemuanID).Return(&session.PertemuanList[0], nil)
 	mockSessionRepo.EXPECT().UpdatePertemuan(ctx, gomock.Any()).Return(nil)
@@ -2377,7 +2392,7 @@ func TestSessionUsecase_EmployeeMonthlyQuotaCrossSession_ZeroJPWhenFull(t *testi
 	mockSessionRepo.EXPECT().CreateActivityLog(ctx, gomock.Any()).Return(nil)
 	mockSessionRepo.EXPECT().CreateNotifications(ctx, gomock.Any()).Return(nil).AnyTimes()
 
-	savedNote, err := usecase.SaveCatatanPertemuan(ctx, sessionID, pesertaID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
+	savedNote, err := usecase.SaveCatatanPertemuan(ctx, sessionID, coachID, userdomain.RolePegawai, sessiondomain.CatatPertemuanPesertaInput{
 		SessionPertemuanID: pertemuanID,
 		NIP:                pesertaNIP,
 		Nama:               "Andi Peserta",
@@ -2447,6 +2462,10 @@ func TestSessionUsecase_Certificates_PractitionerSkippedWhenMonthly4JPFull(t *te
 		CurrentJP:  4,
 		PesertaList: []sessiondomain.SessionPeserta{
 			{ID: uuid.New(), UserID: &pesertaID, NIP: "199001012015031001", Nama: "Peserta Baru", CurrentJP: 4},
+		},
+		PertemuanList: []sessiondomain.SessionPertemuan{
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 1, Title: "Pertemuan 1", Status: "completed"},
+			{ID: uuid.New(), SessionID: sessionID, MeetingNumber: 2, Title: "Pertemuan 2", Status: "completed"},
 		},
 	}
 

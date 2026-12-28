@@ -185,9 +185,9 @@ export default function MeetingListSection({
     !isPendingApproval &&
     !isCancelledSession;
 
+  // QC Row 12: Catatan pertemuan hanya diisi oleh Coach/Mentor/Consultant, Moderator sesi, atau Admin (bukan Coachee biasa)
   const canFillReport =
-    (isParticipant || isPractitioner || isSessionModerator || isAdmin) &&
-    canAddMeeting;
+    (isPractitioner || isSessionModerator || isAdmin) && canAddMeeting;
   const canCreateSchedule = canScheduleMeeting && canAddMeeting;
 
   const currentNipNorm = normalizeNip(currentUserNip);
@@ -234,17 +234,16 @@ export default function MeetingListSection({
     setExpandedMeetingIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const canEditForParticipant = (pesertaNip: string): boolean => {
+  const canEditForParticipant = (_pesertaNip: string): boolean => {
     if (isAdmin) return true;
     if (!canAddMeeting) return false;
-    if (isPractitioner || isSessionModerator) return true;
-    return Boolean(currentNipNorm) && normalizeNip(pesertaNip) === currentNipNorm;
+    return isPractitioner || isSessionModerator;
   };
 
-  const canDeleteForParticipant = (pesertaNip: string): boolean => {
+  const canDeleteForParticipant = (_pesertaNip: string): boolean => {
     if (isAdmin) return true;
     if (!canAddMeeting) return false;
-    return Boolean(currentNipNorm) && normalizeNip(pesertaNip) === currentNipNorm;
+    return isPractitioner || isSessionModerator;
   };
 
   const getNoteFor = (
@@ -729,6 +728,12 @@ export default function MeetingListSection({
                                   meeting.dateStr,
                               },
                               {
+                                label: "Durasi",
+                                value: note?.durasi_menit
+                                  ? `${note.durasi_menit} menit`
+                                  : undefined,
+                              },
+                              {
                                 label: "Moda Pelaksanaan",
                                 value: rawPertemuan?.meeting_type,
                               },
@@ -749,14 +754,14 @@ export default function MeetingListSection({
 
                             const step2Fields = [
                               {
-                                label: "Identifikasi Kebutuhan / Permasalahan",
-                                value: note?.identifikasi_kebutuhan,
-                                full: true,
-                              },
-                              {
                                 label:
                                   "Area Pengembangan / Hubungan Tanggung Jawab Pekerjaan",
                                 value: note?.area_pengembangan,
+                                full: true,
+                              },
+                              {
+                                label: "Identifikasi Kebutuhan / Permasalahan",
+                                value: note?.identifikasi_kebutuhan,
                                 full: true,
                               },
                               {
@@ -1059,7 +1064,7 @@ export default function MeetingListSection({
                                           </div>
                                         )}
 
-                                        {/* Bukti Dokumentasi Foto */}
+                                        {/* Bukti Dokumentasi Foto & Video */}
                                         {photoFiles.length > 0 && (
                                           <div className="space-y-1.5">
                                             <div className="text-[11px] font-medium text-slate-400">
@@ -1071,24 +1076,44 @@ export default function MeetingListSection({
                                                 const href = f.url
                                                   ? resolveBackendFileUrl(f.url)
                                                   : "";
+                                                const isVideoFile =
+                                                  /\.(mp4|webm|mov)(\?.*)?$/i.test(
+                                                    f.url || f.name,
+                                                  );
                                                 return href ? (
-                                                  <a
-                                                    key={`img-${idx}`}
-                                                    href={href}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="group block w-32 rounded-[8px] overflow-hidden border border-slate-200 bg-white hover:border-blue-300 transition-colors"
-                                                  >
-                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img
-                                                      src={href}
-                                                      alt={f.name}
-                                                      className="w-full h-20 object-cover group-hover:scale-105 transition-transform duration-200"
-                                                    />
-                                                    <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
-                                                      {f.name}
+                                                  isVideoFile ? (
+                                                    <div
+                                                      key={`vid-${idx}`}
+                                                      className="w-52 rounded-[8px] overflow-hidden border border-slate-200 bg-white"
+                                                    >
+                                                      <video
+                                                        src={href}
+                                                        controls
+                                                        className="w-full h-28 object-cover bg-black"
+                                                      />
+                                                      <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
+                                                        {f.name}
+                                                      </div>
                                                     </div>
-                                                  </a>
+                                                  ) : (
+                                                    <a
+                                                      key={`img-${idx}`}
+                                                      href={href}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="group block w-32 rounded-[8px] overflow-hidden border border-slate-200 bg-white hover:border-blue-300 transition-colors"
+                                                    >
+                                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                      <img
+                                                        src={href}
+                                                        alt={f.name}
+                                                        className="w-full h-20 object-cover group-hover:scale-105 transition-transform duration-200"
+                                                      />
+                                                      <div className="px-2 py-1 text-[10px] text-slate-600 truncate">
+                                                        {f.name}
+                                                      </div>
+                                                    </a>
+                                                  )
                                                 ) : (
                                                   <span
                                                     key={`img-${idx}`}
@@ -1136,73 +1161,126 @@ export default function MeetingListSection({
         </div>
       )}
 
-      {/* Ringkasan Hasil Sesi Peserta (Minimalist Footer Section if submitted) */}
-      {participants.some(
+      {/* Ringkasan Hasil Sesi (QC Row 18: selalu tampil untuk Verifikator & peserta saat sudah diisi) */}
+      {(participants.some(
         (p) =>
           p.hasil_coaching || p.hasil_tindak_lanjut || p.hasil_dampak_kinerja,
-      ) && (
-        <div className="border-t border-slate-100 px-5 py-4 bg-slate-50/40 space-y-3 break-inside-avoid">
+      ) ||
+        Boolean(
+          session?.hasil_coaching ||
+            session?.hasil_tindak_lanjut ||
+            session?.hasil_dampak_kinerja,
+        )) && (
+        <div className="border-t border-slate-100 px-5 py-4 bg-emerald-50/35 space-y-3 break-inside-avoid">
           <h4 className="text-[11.5px] font-bold uppercase tracking-wider text-emerald-700">
-            Hasil {sessionTypeLabel} Peserta
+            Hasil {sessionTypeLabel}
           </h4>
-          <div className="space-y-3">
-            {participants
-              .filter(
-                (p) =>
-                  p.hasil_coaching ||
-                  p.hasil_tindak_lanjut ||
-                  p.hasil_dampak_kinerja,
-              )
-              .map((p) => (
-                <div
-                  key={`hasil-${p.id || p.nip}`}
-                  className="pl-3.5 border-l-2 border-emerald-400 space-y-1.5"
-                >
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold text-[#0f172a]">
-                      {p.nama}
-                    </span>
-                    {p.hasil_submitted_at && (
-                      <span className="text-[11px] text-slate-400">
-                        · {formatDateTime(p.hasil_submitted_at)}
+          {participants.some(
+            (p) =>
+              p.hasil_coaching ||
+              p.hasil_tindak_lanjut ||
+              p.hasil_dampak_kinerja,
+          ) ? (
+            <div className="space-y-3">
+              {participants
+                .filter(
+                  (p) =>
+                    p.hasil_coaching ||
+                    p.hasil_tindak_lanjut ||
+                    p.hasil_dampak_kinerja,
+                )
+                .map((p) => (
+                  <div
+                    key={`hasil-${p.id || p.nip}`}
+                    className="pl-3.5 border-l-2 border-emerald-400 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold text-[#0f172a]">
+                        {p.nama}
                       </span>
-                    )}
+                      {p.hasil_submitted_at && (
+                        <span className="text-[11px] text-slate-400">
+                          · {formatDateTime(p.hasil_submitted_at)}
+                        </span>
+                      )}
+                    </div>
+                    <dl className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2">
+                      {p.hasil_coaching && (
+                        <div>
+                          <dt className="text-[11px] text-slate-400">
+                            Hasil {sessionTypeLabel}
+                          </dt>
+                          <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                            {p.hasil_coaching}
+                          </dd>
+                        </div>
+                      )}
+                      {p.hasil_tindak_lanjut && (
+                        <div>
+                          <dt className="text-[11px] text-slate-400">
+                            Tindak Lanjut
+                          </dt>
+                          <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                            {p.hasil_tindak_lanjut}
+                          </dd>
+                        </div>
+                      )}
+                      {p.hasil_dampak_kinerja && (
+                        <div>
+                          <dt className="text-[11px] text-slate-400">
+                            Dampak Kinerja
+                          </dt>
+                          <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                            {p.hasil_dampak_kinerja}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
                   </div>
-                  <dl className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2">
-                    {p.hasil_coaching && (
-                      <div>
-                        <dt className="text-[11px] text-slate-400">
-                          Hasil {sessionTypeLabel}
-                        </dt>
-                        <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
-                          {p.hasil_coaching}
-                        </dd>
-                      </div>
-                    )}
-                    {p.hasil_tindak_lanjut && (
-                      <div>
-                        <dt className="text-[11px] text-slate-400">
-                          Tindak Lanjut
-                        </dt>
-                        <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
-                          {p.hasil_tindak_lanjut}
-                        </dd>
-                      </div>
-                    )}
-                    {p.hasil_dampak_kinerja && (
-                      <div>
-                        <dt className="text-[11px] text-slate-400">
-                          Dampak Kinerja
-                        </dt>
-                        <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
-                          {p.hasil_dampak_kinerja}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                </div>
-              ))}
-          </div>
+                ))}
+            </div>
+          ) : (
+            <div className="pl-3.5 border-l-2 border-emerald-400 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-[#0f172a]">
+                  {session?.hasil_submitted_by || "Ringkasan Sesi"}
+                </span>
+                {session?.hasil_submitted_at && (
+                  <span className="text-[11px] text-slate-400">
+                    · {formatDateTime(session.hasil_submitted_at)}
+                  </span>
+                )}
+              </div>
+              <dl className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2">
+                {session?.hasil_coaching && (
+                  <div>
+                    <dt className="text-[11px] text-slate-400">
+                      Hasil {sessionTypeLabel}
+                    </dt>
+                    <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                      {session.hasil_coaching}
+                    </dd>
+                  </div>
+                )}
+                {session?.hasil_tindak_lanjut && (
+                  <div>
+                    <dt className="text-[11px] text-slate-400">Tindak Lanjut</dt>
+                    <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                      {session.hasil_tindak_lanjut}
+                    </dd>
+                  </div>
+                )}
+                {session?.hasil_dampak_kinerja && (
+                  <div>
+                    <dt className="text-[11px] text-slate-400">Dampak Kinerja</dt>
+                    <dd className="text-[12.5px] text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">
+                      {session.hasil_dampak_kinerja}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
         </div>
       )}
     </motion.section>
