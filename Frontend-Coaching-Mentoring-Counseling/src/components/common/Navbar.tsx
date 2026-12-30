@@ -8,7 +8,7 @@ import {
   GraduationCap,
   BookOpen,
   Users,
-  Compass,
+  ClipboardCheck,
   LayoutGrid,
   User,
   Menu,
@@ -112,7 +112,8 @@ export default function Navbar() {
         {/* Right: External Services, Divider, Login/Dashboard Button & Mobile Hamburger */}
         <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
           {/* External Service Links (Desktop & Tablet) */}
-          <div className="hidden md:flex items-center gap-1">
+          {/* External Service Links (Desktop & Tablet) */}
+          <nav className="hidden md:flex items-center gap-1" aria-label="Ekosistem Layanan">
             <Link
               href="https://bpsdm.kemenhub.go.id/elearning/"
               target="_blank"
@@ -120,30 +121,19 @@ export default function Navbar() {
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
               title="E-Learning LMS"
             >
-              <GraduationCap className="w-4 h-4 text-teal-600" />
+              <GraduationCap className="w-4 h-4 text-teal-600" aria-hidden="true" />
               <span className="text-xs sm:text-sm font-semibold">LMS</span>
             </Link>
 
             <Link
-              href="https://bpsdm.kemenhub.go.id/kms/"
+              href="https://bpsdm.kemenhub.go.id/kms"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
               title="Knowledge Management System"
             >
-              <BookOpen className="w-4 h-4 text-blue-600" />
+              <BookOpen className="w-4 h-4 text-blue-600" aria-hidden="true" />
               <span className="text-xs sm:text-sm font-semibold">KMS</span>
-            </Link>
-
-            <Link
-              href="https://bpsdm.kemenhub.go.id/edp/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
-              title="Employee Development Program (EDP)"
-            >
-              <Compass className="w-4 h-4 text-amber-600" />
-              <span className="text-xs sm:text-sm font-semibold">EDP</span>
             </Link>
 
             <Link
@@ -151,10 +141,21 @@ export default function Navbar() {
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0e1937]/5 hover:bg-[#0e1937]/10 text-[#0e1937] transition-colors"
               title="Coaching, Mentoring & Counseling"
             >
-              <Users className="w-4 h-4 text-indigo-600" />
+              <Users className="w-4 h-4 text-indigo-600" aria-hidden="true" />
               <span className="text-xs sm:text-sm font-semibold">CMC</span>
             </Link>
-          </div>
+
+            <Link
+              href="https://bpsdm.kemenhub.go.id/edp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#0e1937]/5 text-slate-600 transition-colors"
+              title="Evaluasi Dampak Pelatihan (EDP)"
+            >
+              <ClipboardCheck className="w-4 h-4 text-[#0e1937]" aria-hidden="true" />
+              <span className="text-xs sm:text-sm font-semibold">EDP</span>
+            </Link>
+          </nav>
 
           {/* Divider */}
           <div className="hidden sm:block w-px h-6 bg-slate-200 mx-1"></div>
@@ -260,27 +261,41 @@ export default function Navbar() {
                 rel="noopener noreferrer"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                title="E-Learning LMS"
               >
-                <GraduationCap className="w-4 h-4 text-teal-600" />
+                <GraduationCap className="w-4 h-4 text-teal-600" aria-hidden="true" />
                 <span>LMS (E-Learning)</span>
               </Link>
               <Link
-                href="https://kms.hulunautika.com"
+                href="https://bpsdm.kemenhub.go.id/kms"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                title="Knowledge Management System"
               >
-                <BookOpen className="w-4 h-4 text-blue-600" />
+                <BookOpen className="w-4 h-4 text-blue-600" aria-hidden="true" />
                 <span>KMS (Knowledge Management)</span>
               </Link>
               <Link
                 href="/"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#0e1937] bg-[#0e1937]/5 hover:bg-[#0e1937]/10 transition-colors"
+                title="Coaching, Mentoring & Counseling"
               >
-                <Users className="w-4 h-4 text-indigo-600" />
+                <Users className="w-4 h-4 text-indigo-600" aria-hidden="true" />
                 <span>CMC (Coaching, Mentoring &amp; Counseling)</span>
+              </Link>
+              <Link
+                href="https://bpsdm.kemenhub.go.id/edp"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                title="Evaluasi Dampak Pelatihan (EDP)"
+              >
+                <ClipboardCheck className="w-4 h-4 text-[#0e1937]" aria-hidden="true" />
+                <span>EDP (Evaluasi Dampak Pelatihan)</span>
               </Link>
             </div>
 

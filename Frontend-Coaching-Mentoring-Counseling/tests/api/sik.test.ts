@@ -105,7 +105,7 @@ describe("SIK API Client", () => {
   it("syncMasterSIK should call /api/v1/sik/sync and return response", async () => {
     const mockSyncResult = {
       total_pegawai: 15,
-      source: "SIK Kemenhub (N3wPres3nsiApp5)",
+      source: "SIK Kemenhub",
       synced_at: new Date().toISOString(),
       message: "Master data pegawai berhasil disinkronkan",
     };
@@ -133,7 +133,7 @@ describe("SIK API Client", () => {
   it("syncMasterSIK should support multiple offices up to 5", async () => {
     const mockMultiResult = {
       total_pegawai: 3,
-      source: "SIK Kemenhub (N3wPres3nsiApp5)",
+      source: "SIK Kemenhub",
       synced_at: new Date().toISOString(),
       units: [
         {

@@ -135,8 +135,8 @@ type SSOConfig struct {
 
 type SIKConfig struct {
 	BaseURL  string `env:"SIK_BASE_URL" envDefault:"https://sik.dephub.go.id:443/api/index.php/soap_services/sik_api"`
-	Username string `env:"SIK_USERNAME" envDefault:"N3wPres3nsiApp5"`
-	Password string `env:"SIK_PASSWORD" envDefault:"CBlv1iA#VZa4tm6F895W3IcP7Qw$HLbfxjEkR@SKzMJTGUugqo"`
+	Username string `env:"SIK_USERNAME"`
+	Password string `env:"SIK_PASSWORD"`
 }
 
 // Load loads and parses environment variables with strict validation.

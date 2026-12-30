@@ -2,16 +2,28 @@ package repository_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/kalanara/cmc-backend/internal/modules/sik/repository"
 )
 
 func TestSOAPClient_Live(t *testing.T) {
+	username := os.Getenv("SIK_USERNAME")
+	password := os.Getenv("SIK_PASSWORD")
+	if username == "" || password == "" {
+		t.Skip("Skipping live SIK SOAP test: SIK_USERNAME and SIK_PASSWORD not set")
+	}
+
+	baseURL := os.Getenv("SIK_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://sik.dephub.go.id:443/api/index.php/soap_services/sik_api"
+	}
+
 	client := repository.NewSOAPClient(
-		"https://sik.dephub.go.id:443/api/index.php/soap_services/sik_api",
-		"N3wPres3nsiApp5",
-		"CBlv1iA#VZa4tm6F895W3IcP7Qw$HLbfxjEkR@SKzMJTGUugqo",
+		baseURL,
+		username,
+		password,
 	)
 
 	ctx := context.Background()

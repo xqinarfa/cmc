@@ -117,14 +117,21 @@ export default function ServicesSection() {
                     aria-hidden="true"
                   />
                 </div>
-                <h3 className="text-2xl font-bold text-[#0f172a]">Counseling</h3>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-2xl font-bold text-[#0f172a]">
+                    Counseling
+                  </h3>
+                  <span className="inline-flex items-center text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                    Segera Hadir
+                  </span>
+                </div>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Temukan potensi dan tingkatkan performa melalui sesi
-                  counseling yang terarah dan terstruktur.
+                  Layanan konseling sedang dalam tahap pengembangan dan akan
+                  segera hadir sesuai roadmap pengembangan CMC tahun 2028.
                 </p>
                 <div className="pt-2">
-                  <span className="inline-flex items-center text-sm font-bold text-[#f26668] bg-rose-50 px-3 py-1 rounded-full border border-rose-200">
-                    Coming Soon
+                  <span className="inline-flex items-center text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+                    Segera Hadir · Roadmap 2028
                   </span>
                 </div>
               </div>

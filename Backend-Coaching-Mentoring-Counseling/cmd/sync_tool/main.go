@@ -86,10 +86,20 @@ func mapSOAPToFields(item repository.SOAPItemPegawai, defaultKantor string) map[
 }
 
 func main() {
+	baseURL := strings.TrimSpace(os.Getenv("SIK_BASE_URL"))
+	if baseURL == "" {
+		baseURL = "https://sik.dephub.go.id:443/api/index.php/soap_services/sik_api"
+	}
+	username := strings.TrimSpace(os.Getenv("SIK_USERNAME"))
+	password := strings.TrimSpace(os.Getenv("SIK_PASSWORD"))
+	if username == "" || password == "" {
+		log.Fatal("SIK_USERNAME and SIK_PASSWORD environment variables must be set")
+	}
+
 	client := repository.NewSOAPClient(
-		"https://sik.dephub.go.id:443/api/index.php/soap_services/sik_api",
-		"N3wPres3nsiApp5",
-		"CBlv1iA#VZa4tm6F895W3IcP7Qw$HLbfxjEkR@SKzMJTGUugqo",
+		baseURL,
+		username,
+		password,
 	)
 
 	targets := []struct {

@@ -11,7 +11,8 @@ import {
   HelpCircle,
   GraduationCap,
   BookOpen,
-  Compass,
+  Users,
+  ClipboardCheck,
 } from "lucide-react";
 import { ASSETS } from "@/lib/assets";
 import {
@@ -561,39 +562,50 @@ export default function AppNavbar({
 
           {/* Right: Actions Controls */}
           <div className="flex items-center gap-1">
-            {/* Tombol Cepat Ekosistem Kemenhub Corpu: LMS, KMS, EDP */}
-            <div className="hidden lg:flex items-center gap-0.5 mr-1.5 pr-2 border-r border-slate-200">
-              <a
+            {/* Tombol Cepat Ekosistem Kemenhub Corpu: LMS, KMS, CMC, EDP */}
+            <nav
+              aria-label="Ekosistem Layanan"
+              className="hidden lg:flex items-center gap-0.5 mr-1.5 pr-2 border-r border-slate-200"
+            >
+              <Link
                 href="https://bpsdm.kemenhub.go.id/elearning/"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Buka E-Learning (LMS)"
+                title="E-Learning LMS"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
               >
-                <GraduationCap className="size-3.5 text-teal-600 shrink-0" />
+                <GraduationCap className="size-3.5 text-teal-600 shrink-0" aria-hidden="true" />
                 <span>LMS</span>
-              </a>
-              <a
-                href="https://bpsdm.kemenhub.go.id/kms/"
+              </Link>
+              <Link
+                href="https://bpsdm.kemenhub.go.id/kms"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Buka Knowledge Management System (KMS)"
+                title="Knowledge Management System"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
               >
-                <BookOpen className="size-3.5 text-blue-600 shrink-0" />
+                <BookOpen className="size-3.5 text-blue-600 shrink-0" aria-hidden="true" />
                 <span>KMS</span>
-              </a>
-              <a
-                href="https://bpsdm.kemenhub.go.id/edp/"
+              </Link>
+              <Link
+                href="/dashboard"
+                title="Coaching, Mentoring & Counseling"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-[#0a2540] bg-[#0a2540]/8 hover:bg-[#0a2540]/12 transition-colors"
+              >
+                <Users className="size-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
+                <span>CMC</span>
+              </Link>
+              <Link
+                href="https://bpsdm.kemenhub.go.id/edp"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Buka Employee Development Program (EDP)"
+                title="Evaluasi Dampak Pelatihan (EDP)"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-semibold text-slate-600 hover:text-[#0a2540] hover:bg-slate-100 transition-colors"
               >
-                <Compass className="size-3.5 text-amber-600 shrink-0" />
+                <ClipboardCheck className="size-3.5 text-[#0a2540] shrink-0" aria-hidden="true" />
                 <span>EDP</span>
-              </a>
-            </div>
+              </Link>
+            </nav>
 
             {/* Dynamic Practitioner Availability Toggle (hanya tampil jika user ditunjuk sebagai Coach/Mentor/Consultant) */}
             {isPractitioner && (

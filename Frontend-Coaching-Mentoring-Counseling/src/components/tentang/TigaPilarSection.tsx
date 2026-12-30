@@ -143,45 +143,58 @@ export default function TigaPilarSection() {
           {activeTab === "counselling" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-7 flex flex-col gap-4">
-                <div className="flex items-center gap-2 text-xs font-bold text-purple-800">
-                  <span className="w-2 h-2 rounded-full bg-purple-700" />
-                  <span>KESEJAHTERAAN MENTAL &amp; 100% KONFIDENSIAL</span>
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-800">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>SEGERA HADIR · ROADMAP PENGEMBANGAN 2028</span>
                 </div>
-                <h3 className="text-2xl font-bold text-[#081730]">
-                  Counselling (Konseling) Psikologi Kerja ASN
-                </h3>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="text-2xl font-bold text-[#081730]">
+                    Counseling (Konseling) ASN
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                    Segera Hadir
+                  </span>
+                </div>
                 <p className="text-slate-600 text-sm leading-relaxed">
-                  Layanan pendampingan psikologis profesional yang bertujuan membantu pegawai
-                  mengurai kejenuhan kerja (<em>burnout</em>), dinamika konflik kerja, stres adaptasi,
-                  dan menjaga keseimbangan emosional demi terciptanya produktivitas yang sehat.
+                  Layanan konseling pegawai saat ini masih dalam tahap
+                  perencanaan dan akan dibangun secara bertahap sesuai roadmap
+                  pengembangan CMC tahun 2028. Saat ini layanan aktif yang dapat
+                  digunakan adalah <strong>Coaching</strong> dan{" "}
+                  <strong>Mentoring</strong>.
                 </p>
 
                 <div className="space-y-2 pt-2 text-xs text-slate-700">
                   <div className="flex items-start gap-2">
-                    <span className="font-bold text-purple-800">•</span>
-                    <span><strong>Jaminan Kerahasiaan Mutlak:</strong> Seluruh percakapan dilindungi kode etik HIMPSI. Catatan konseling tidak pernah dibagikan kepada atasan maupun unit kepegawaian.</span>
+                    <span className="font-bold text-amber-700">•</span>
+                    <span>
+                      <strong>Status Layanan:</strong> Segera Hadir (masuk dalam
+                      roadmap pembangunan 2028).
+                    </span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-bold text-purple-800">•</span>
-                    <span><strong>Sasaran Peserta:</strong> Seluruh Aparatur Sipil Negara di lingkungan Kementerian Perhubungan.</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="font-bold text-purple-800">•</span>
-                    <span><strong>Format Layanan:</strong> Tatap muka di ruang privat atau daring melalui tautan terenkripsi berkeamanan tinggi.</span>
+                    <span className="font-bold text-amber-700">•</span>
+                    <span>
+                      <strong>Sasaran Peserta:</strong> Seluruh Aparatur Sipil
+                      Negara di lingkungan Kementerian Perhubungan.
+                    </span>
                   </div>
                 </div>
               </div>
 
               <div className="lg:col-span-5 bg-slate-50 rounded-lg p-5 border border-slate-200 flex flex-col gap-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Standar Kualifikasi Konselor
+                  Status Pengembangan Layanan
                 </h4>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Psikolog Klinis dan Konselor Organisasi berlisensi Surat Izin Praktik Psikologi (SIPP) dari Himpunan Psikologi Indonesia (HIMPSI).
+                  Tata kelola, standar kualifikasi konselor, dan mekanisme
+                  operasional layanan Konseling sedang disiapkan sesuai roadmap
+                  pengembangan tahun 2028.
                 </p>
                 <div className="bg-white p-3 rounded border border-slate-200 text-xs flex justify-between items-center">
-                  <span className="font-bold text-slate-700">Status Pencatatan</span>
-                  <span className="font-bold text-purple-800">Hak Kesejahteraan ASN</span>
+                  <span className="font-bold text-slate-700">Status</span>
+                  <span className="font-bold text-amber-800">
+                    Segera Hadir (2028)
+                  </span>
                 </div>
               </div>
             </div>

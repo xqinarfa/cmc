@@ -214,52 +214,34 @@ export default function Step1DataSesi({
             </div>
           </div>
 
-          {/* Counseling / Consultant Option */}
+          {/* Counseling / Consultant Option (Segera Hadir · Roadmap 2028) */}
           <div
             role="radio"
-            aria-checked={jenisKegiatan === "counseling"}
-            tabIndex={0}
-            onClick={() => onJenisKegiatanChange("counseling")}
-            onKeyDown={(e) => {
-              if (e.key === " " || e.key === "Enter") onJenisKegiatanChange("counseling");
-            }}
-            className={`p-4 rounded-[8px] flex items-start gap-3 transition-all cursor-pointer border ${
-              jenisKegiatan === "counseling"
-                ? "bg-[#f5f8fc] border-[#0a2540] ring-1 ring-[#0a2540]"
-                : "bg-white border-[#e2e6eb] hover:border-slate-300"
-            }`}
+            aria-checked={false}
+            aria-disabled="true"
+            title="Layanan Konseling akan segera hadir sesuai roadmap pengembangan 2028"
+            className="p-4 rounded-[8px] flex items-start gap-3 transition-all border border-[#e2e6eb] bg-slate-50/70 opacity-75 cursor-not-allowed select-none"
           >
-            <div
-              className={`size-9 rounded-[8px] flex items-center justify-center shrink-0 transition-colors ${
-                jenisKegiatan === "counseling"
-                  ? "bg-[#0a2540] text-white"
-                  : "bg-[#f1f4f8] text-[#64748b]"
-              }`}
-            >
+            <div className="size-9 rounded-[8px] flex items-center justify-center shrink-0 bg-[#f1f4f8] text-[#94a3b8]">
               <svg className="w-[17px] h-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
               </svg>
             </div>
             <div className="flex-1 flex flex-col">
-              <span className="font-semibold text-[#0f172a] text-[13.5px] leading-[17.55px]">
-                Counseling
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-[#475569] text-[13.5px] leading-[17.55px]">
+                  Counseling
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                  Segera Hadir
+                </span>
+              </div>
               <span className="text-[#64748b] text-[11.5px] leading-[16.68px] mt-1">
-                Konsultasi &amp; pendampingan bersama Consultant untuk solusi kerja.
+                Layanan konseling sedang dalam tahap pengembangan (Roadmap 2028).
               </span>
             </div>
             <div className="pt-0.5 shrink-0">
-              <div
-                className={`size-[18px] rounded-full border flex items-center justify-center transition-colors ${
-                  jenisKegiatan === "counseling"
-                    ? "bg-[#0a2540] border-[#0a2540]"
-                    : "border-[#e2e6eb]"
-                }`}
-              >
-                {jenisKegiatan === "counseling" && (
-                  <div className="size-2 rounded-full bg-white" />
-                )}
-              </div>
+              <div className="size-[18px] rounded-full border border-[#cbd5e1] bg-slate-100" />
             </div>
           </div>
         </div>

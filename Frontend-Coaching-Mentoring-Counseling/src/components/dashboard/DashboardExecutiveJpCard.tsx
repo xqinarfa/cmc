@@ -256,9 +256,15 @@ export function DashboardExecutiveJpCard({
                     {cat.label}
                   </span>
                 </div>
-                <span className="text-[13.5px] font-extrabold text-[#0f1c3f] tabular-nums shrink-0">
-                  {cat.jp} JP
-                </span>
+                {cat.id === "counseling" && cat.jp === 0 ? (
+                  <span className="text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0">
+                    Segera Hadir
+                  </span>
+                ) : (
+                  <span className="text-[13.5px] font-extrabold text-[#0f1c3f] tabular-nums shrink-0">
+                    {cat.jp} JP
+                  </span>
+                )}
               </div>
             ))}
           </div>

@@ -3,9 +3,9 @@ import { FaqItem, LegalRegistryItem, WorkflowStepItem } from "@/types";
 export const FAQ_ITEMS: FaqItem[] = [
   {
     category: "umum",
-    question: "Apa perbedaan mendasar antara Coaching, Mentoring, dan Counselling?",
+    question: "Apa perbedaan mendasar antara Coaching, Mentoring, dan Konseling (Counseling)?",
     answer:
-      "Coaching berfokus pada eksplorasi potensi kepemimpinan dan pemecahan masalah mandiri melalui dialog kemitraan terarah (tanpa instruksi searah). Mentoring berfokus pada transfer keahlian teknis matra perhubungan dan kultur birokrasi dari pejabat senior ke junior. Counselling berfokus pada dukungan kesehatan mental, manajemen stres kerja, dan resiliensi psikologis yang bersifat 100% rahasia di bawah kode etik HIMPSI.",
+      "Coaching berfokus pada eksplorasi potensi kepemimpinan dan pemecahan masalah mandiri melalui dialog kemitraan terarah (tanpa instruksi searah). Mentoring berfokus pada transfer keahlian teknis matra perhubungan dan kultur birokrasi dari pejabat senior ke junior. Sedangkan layanan Konseling (Counseling) saat ini berstatus Segera Hadir dan direncanakan dikembangkan secara bertahap sesuai roadmap CMC tahun 2028.",
   },
   {
     category: "jp",
@@ -32,10 +32,10 @@ export const FAQ_ITEMS: FaqItem[] = [
       "Coach adalah Widyaiswara atau Pejabat Fungsional yang telah mengantongi sertifikasi Coaching resmi dari BPSDMP, Lembaga Administrasi Negara (LAN), atau BNSP. Mentor adalah Pejabat Struktural Eselon II/III, Widyaiswara Ahli Madya/Utama, atau praktisi senior dengan rekam jejak kepemimpinan prima di bidang teknis transportasi.",
   },
   {
-    category: "teknis",
-    question: "Apakah layanan Counselling (Konseling) terjamin kerahasiaannya?",
+    category: "umum",
+    question: "Kapan layanan Konseling (Counseling) tersedia di platform CMC?",
     answer:
-      "Ya, 100% konfidensial. Layanan konseling diampu oleh Psikolog Klinis dan Konselor SDM berlisensi Himpunan Psikologi Indonesia (HIMPSI). Catatan substansi masalah tidak pernah dapat diakses oleh atasan, biro kepegawaian, maupun pihak mana pun. Sistem CMC hanya mencatat kehadiran administratif sebagai hak pemeliharaan kesejahteraan pegawai.",
+      "Layanan Konseling (Counseling) saat ini berstatus Segera Hadir dan masuk dalam rencana pengembangan bertahap sesuai roadmap CMC tahun 2028. Saat ini layanan aktif yang dapat digunakan oleh seluruh pegawai di platform CMC adalah layanan Coaching dan Mentoring.",
   },
 ];
 
